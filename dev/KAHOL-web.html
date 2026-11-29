@@ -1,0 +1,1439 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KAHOL מדמה מגברים</title>
+<meta name="color-scheme" content="light dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Layout: a thin translucent bar carries the transport and stays on top. Below it a quiet intro,
+     one session strip, then four plain sections on the page ground. Pedals and effects are single
+     surfaces. The amp is one full-width tile in the selected amp's own colour. */
+  --bg:#e9ebf0;
+  --surface:#f9fafb;
+  --ink:#1d1d1f;
+  --ink-2:#6e6e73;
+  --ink-3:#a1a1a6;
+  --hairline:#c9cdd4;
+  --hairline-soft:rgba(0,0,0,.1);
+  --accent:#0066d6;
+  --accent-tint:rgba(0,102,214,.1);
+  --on-accent:#ffffff;
+  --control:#e8e8ed; --idle:#636366; --chip-2:#6e6e73;
+  --control-hover:#dcdce2;
+  --chip:#ffffff;
+  --knob:#ffffff;
+  --knob-edge:rgba(0,0,0,.1);
+  --thumb:#ffffff;
+  --hot:#d70015;
+  --ok:#1d8a3c;
+  --bar-bg:rgba(245,245,247,.78);
+  --selection:rgba(0,102,214,.2);
+
+  /* Amp tiles keep their colours in both themes. */
+  --glass-a:#1f6ccf; --glass-b:#0a3a8c; --glass-glow:rgba(170,215,255,.16);
+  --head-a:#353a94;  --head-b:#14184a;  --head-glow:rgba(176,168,255,.18);
+  --edge-a:#ad4f19;  --edge-b:#6f280a;  --edge-glow:rgba(255,198,120,.14);
+  --stack-a:#a81d35; --stack-b:#4f0916; --stack-glow:rgba(255,180,168,.14);
+  --trio-a:#16676d;  --trio-b:#09383e;  --trio-glow:rgba(150,238,224,.14);
+
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Hebrew","Heebo","Segoe UI","Arial Hebrew",Arial,sans-serif;
+  --font-display:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Hebrew","Heebo","Segoe UI","Arial Hebrew",Arial,sans-serif;
+  --ease:cubic-bezier(.16,1,.3,1);
+  --page:1120px;
+  --gutter:clamp(16px,4vw,32px);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#000000; --surface:#1d1d1f; --ink:#f5f5f7; --ink-2:#a1a1a6; --ink-3:#6e6e73;
+    --hairline:#424245; --hairline-soft:rgba(255,255,255,.14);
+    --accent:#3d9eff; --accent-tint:rgba(61,158,255,.16); --on-accent:#001a36;
+    --control:#2c2c2e; --idle:#a1a1a6; --chip-2:#f5f5f7; --control-hover:#3a3a3c; --chip:#636366; --knob:#48484a; --knob-edge:rgba(255,255,255,.14); --thumb:#ffffff;
+    --hot:#ff453a; --ok:#30d158; --bar-bg:rgba(0,0,0,.72); --selection:rgba(61,158,255,.3);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#000000; --surface:#1d1d1f; --ink:#f5f5f7; --ink-2:#a1a1a6; --ink-3:#6e6e73;
+  --hairline:#424245; --hairline-soft:rgba(255,255,255,.14);
+  --accent:#3d9eff; --accent-tint:rgba(61,158,255,.16); --on-accent:#001a36;
+  --control:#2c2c2e; --idle:#a1a1a6; --chip-2:#f5f5f7; --control-hover:#3a3a3c; --chip:#636366; --knob:#48484a; --knob-edge:rgba(255,255,255,.14); --thumb:#ffffff;
+  --hot:#ff453a; --ok:#30d158; --bar-bg:rgba(0,0,0,.72); --selection:rgba(61,158,255,.3);
+  color-scheme:dark;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{scrollbar-color:var(--hairline) transparent;-webkit-text-size-adjust:100%}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.47 var(--font);-webkit-font-smoothing:antialiased;accent-color:var(--accent);caret-color:var(--accent)}
+::selection{background:var(--selection)}
+[lang=he]{direction:rtl}
+[hidden]{display:none!important}
+button,select,input{font:inherit;color:inherit}
+button{-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+h1,h2,h3,p{margin:0}
+
+/* ---------- bar */
+.bar{position:sticky;top:0;z-index:20;background:var(--bar-bg);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid var(--hairline-soft)}
+.bar-in{max-width:var(--page);margin:0 auto;padding:10px var(--gutter);display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.wordmark{font:700 17px/1 var(--font-display);letter-spacing:.04em;margin-inline-end:auto}
+.power{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:104px;padding:9px 18px;border:0;border-radius:980px;background:var(--accent);color:var(--on-accent);cursor:pointer;font:600 15px/1.2 var(--font);transition:background .2s var(--ease),transform .2s var(--ease)}
+.power:hover{filter:brightness(1.08)}
+.power:active{transform:scale(.97)}
+.power i{width:10px;height:11px;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%);flex:none}
+.power[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.power[aria-pressed=true] i{clip-path:inset(0 round 2px);width:10px;height:10px}
+.meters{display:grid;gap:5px;width:132px}
+.meter{display:grid;grid-template-columns:26px 1fr 7px;gap:7px;align-items:center;font:600 10px/1 var(--font);letter-spacing:.06em;color:var(--ink-2)}
+.meter .bar-track{height:5px;border-radius:3px;background:var(--control);overflow:hidden;position:relative}
+.meter .bar-track i{position:absolute;inset:0 auto 0 0;width:0;background:var(--ink);border-radius:3px}
+.meter b{width:7px;height:7px;border-radius:50%;background:var(--control)}
+.meter b.on{background:var(--hot)}
+
+/* ---------- segmented controls */
+.seg,.amp-tabs{display:inline-flex;padding:2px;border-radius:10px;background:var(--control)}
+.seg button,.amp-tabs button{border:0;background:none;border-radius:8px;padding:7px 14px;cursor:pointer;color:var(--ink);font:500 14px/1.2 var(--font);transition:background .2s var(--ease),box-shadow .2s var(--ease)}
+.seg button{white-space:nowrap}
+.seg button:hover,.amp-tabs button:hover{background:var(--control-hover)}
+.seg button[aria-pressed=true],.amp-tabs button[aria-selected=true]{background:var(--chip);box-shadow:0 1px 3px rgba(0,0,0,.14),0 0 0 .5px rgba(0,0,0,.04);font-weight:600}
+.sw{display:inline-flex;padding:2px;border:0;border-radius:9px;background:var(--control);cursor:pointer;font:600 11px/1 var(--font);letter-spacing:.03em;color:var(--idle)}
+.sw span{padding:6px 9px;border-radius:7px;transition:background .2s var(--ease),color .2s var(--ease)}
+.sw span.act{background:var(--chip);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14),0 0 0 .5px rgba(0,0,0,.04)}
+.sw:hover span:not(.act){color:var(--ink)}
+
+/* ---------- page */
+.page{max-width:var(--page);margin:0 auto;padding:clamp(28px,5vw,56px) var(--gutter) 56px;display:grid;gap:clamp(28px,4vw,44px)}
+.intro{display:grid;gap:clamp(18px,3vw,26px)}
+.intro-top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 40px}
+.intro h1{font:700 clamp(52px,9vw,88px)/.95 var(--font-display);letter-spacing:-.03em}
+.tag{max-width:30ch;padding-bottom:.3em;font-size:clamp(17px,2.2vw,21px);line-height:1.4;color:var(--ink-2);text-wrap:balance}
+.status{margin:0;display:flex;flex-wrap:wrap;gap:14px clamp(24px,4vw,44px);padding-top:clamp(14px,2vw,18px);border-top:1px solid var(--hairline)}
+.status dt{font:600 10.5px/1 var(--font);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
+.status dd{margin:6px 0 0;font:500 14px/1.2 var(--font);font-variant-numeric:tabular-nums;white-space:nowrap}
+#tbStatus.live{color:var(--ok)}
+#tbStatus.live::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-inline-end:6px;vertical-align:1px}
+
+.msg{padding:12px 16px;border-radius:14px;background:var(--accent-tint);font-size:15px;text-align:start}
+.msg:empty{display:none}
+.panel{background:var(--surface);border-radius:20px;padding:16px 20px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+.panel label{display:inline-flex;gap:8px;align-items:center;font-size:14px;color:var(--ink-2)}
+.panel p{flex:1 1 300px;font-size:14px;color:var(--ink-2)}
+select,input[type=text]{background:var(--surface);border:1px solid var(--hairline);border-radius:10px;padding:7px 10px;font:400 14px/1.2 var(--font);max-width:260px}
+.panel select{background:var(--bg)}
+input[type=file]{font-size:13px;max-width:100%}
+input[type=file]::file-selector-button{font:500 13px/1.2 var(--font);color:var(--ink);background:var(--control);border:0;border-radius:980px;padding:7px 14px;margin-inline-end:10px;cursor:pointer}
+
+.session{background:var(--surface);border-radius:22px;padding:14px 20px;display:flex;flex-wrap:wrap;align-items:center;gap:16px 26px}
+.s-presets{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;flex:1 1 300px}
+.s-presets select{min-width:180px;background:var(--bg)}
+.lbl{font:600 10.5px/1 var(--font);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.util{display:flex;gap:2px}
+#scope{flex:1 1 180px;min-width:150px;height:52px;border-radius:12px;background:var(--bg);display:block}
+.tunerbox{display:grid;gap:8px;justify-items:start}
+.s-guitar{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;border-top:1px solid var(--hairline);padding-top:14px}
+.s-guitar .lbl{margin-inline-end:2px}
+.s-guitar input{width:9.5em;background:var(--bg)}
+.s-guitar #guideBtn{margin-left:auto}
+.match{margin:0;flex:1 1 220px;font:500 14px/1.35 var(--font);color:var(--ink-2)}
+.ghost{background:var(--control);border:0;border-radius:980px;padding:8px 15px;cursor:pointer;font:500 14px/1.2 var(--font);transition:background .2s var(--ease)}
+.ghost:hover{background:var(--control-hover)}
+.ghost[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.tuner{display:grid;grid-template-columns:auto 150px;gap:5px 12px;align-items:center}
+#tNeedle{transition:left .18s cubic-bezier(.2,.7,.2,1)}
+.t-note{font:700 38px/.9 var(--font-display);letter-spacing:-.02em;min-width:1.9em;grid-row:span 2;font-variant-numeric:tabular-nums}
+.t-bar{height:10px;border-radius:5px;position:relative;background:var(--control)}
+.t-bar::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--ink-2)}
+.t-bar i{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;left:50%;border-radius:2px;background:var(--ink)}
+.t-bar i.ok{background:var(--ok)}
+.t-read{display:flex;justify-content:space-between;font:500 11px/1 var(--font);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.t-mute{grid-column:1/-1;font-size:13px;color:var(--ink-2);display:flex;gap:7px;align-items:center}
+
+/* ---------- sections */
+.stage{display:grid;gap:14px;min-width:0}
+.stage-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 20px}
+.stage-head h2{font:600 clamp(24px,3vw,30px)/1.1 var(--font-display);letter-spacing:-.02em}
+.stage-head p{font-size:15px;color:var(--ink-2)}
+.mods{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.mod{background:var(--surface);border-radius:20px;padding:16px 12px 18px;display:grid;gap:12px;align-content:start;min-width:0;container:mod/inline-size}
+.mod-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px}
+.mod-name{font:600 19px/1.1 var(--font-display);letter-spacing:-.01em}
+.mod-he{padding:0 4px;font-size:13px;line-height:1.4;color:var(--ink-2);min-height:2.8em}
+.knobs{display:flex;flex-wrap:wrap;gap:10px 0;justify-content:center}
+.mods .knob{width:58px}
+.mods .knob svg{width:54px;height:54px}
+.mods .knobs:has(.knob:nth-child(4)){max-width:128px;margin-inline:auto}
+@container mod (min-width:270px){.mods .knobs:has(.knob:nth-child(4)){max-width:none}}
+.sws{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+
+/* on / off switch */
+.stomp{width:44px;height:26px;border-radius:13px;border:0;padding:0;background:var(--control);cursor:pointer;position:relative;flex:none;transition:background .25s var(--ease)}
+.stomp i{position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:var(--thumb);box-shadow:0 1px 2px rgba(0,0,0,.2),0 2px 6px rgba(0,0,0,.12);transition:transform .25s var(--ease)}
+.stomp[aria-pressed=true]{background:var(--accent)}
+.stomp[aria-pressed=true] i{transform:translateX(18px)}
+
+/* knob */
+.knob{display:grid;justify-items:center;gap:5px;width:62px;cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:12px}
+.knob:focus-visible{outline-offset:1px}
+.knob svg{width:56px;height:56px;overflow:visible;display:block}
+.k-track{fill:none;stroke:var(--control);stroke-width:4;stroke-linecap:round}
+.k-arc{fill:none;stroke:var(--ink-3);stroke-width:4;stroke-linecap:round}
+.is-on .k-arc{stroke:var(--accent)}
+.k-cap{fill:var(--knob);stroke:var(--knob-edge);stroke-width:1;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.18)) drop-shadow(0 3px 5px rgba(0,0,0,.1))}
+.k-ptr{stroke:var(--ink);stroke-width:2.6;stroke-linecap:round}
+.knob.drag .k-cap{stroke:var(--accent);stroke-width:1.5}
+.k-label{font:600 10px/1 var(--font);letter-spacing:.05em;color:var(--ink-2);white-space:nowrap}
+.k-val{font:500 12px/1 var(--font);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* ---------- board */
+.board{display:flex;gap:10px;align-items:stretch}
+.slots{flex:1;min-width:0;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
+.slot{display:flex;align-items:center;gap:6px;min-width:0;min-height:52px;padding:8px 10px;border:0;border-radius:12px;background:var(--surface);color:var(--ink);cursor:pointer;font:500 12.5px/1.2 var(--font);text-align:start;touch-action:manipulation;-webkit-touch-callout:none;user-select:none;transition:background .2s var(--ease),color .2s var(--ease),box-shadow .2s var(--ease)}
+.slot b{font:600 12px/1 var(--font);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.slot span{min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.slot:hover{background:var(--control)}
+.slot[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+.slot[aria-pressed=true] b{color:inherit}
+.board.arm .slot{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.board .ghost{flex:none;white-space:nowrap;border-radius:12px}
+.board .seg{flex:none;align-self:center}
+.board .seg button{padding:9px 13px;font-weight:600}
+
+/* ---------- amp */
+.amp-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:3px;border-radius:12px}
+.amp-tabs button{display:grid;gap:3px;justify-items:center;padding:8px 6px;border-radius:9px;min-width:0}
+.amp-tabs b{font:600 15px/1.1 var(--font);letter-spacing:.01em}
+.amp-tabs small{font:400 11px/1.1 var(--font);color:var(--idle)}
+.amp-tabs button[aria-selected=true] small{color:var(--chip-2)}
+.tile{border-radius:28px;padding:clamp(22px,3.6vw,38px);display:grid;gap:clamp(18px,2.6vw,26px);color:#fff;
+  background:radial-gradient(70% 110% at 0% 0%,var(--t-glow),transparent 62%),linear-gradient(165deg,var(--t-a),var(--t-b));
+  --ink:#ffffff;--ink-2:rgba(255,255,255,.9);--ink-3:rgba(255,255,255,.45);--accent:#ffffff;--control:rgba(255,255,255,.16);--idle:#ffffff;--knob:rgba(255,255,255,.18);--knob-edge:rgba(255,255,255,.34);
+  container:tile/inline-size;animation:tile-in .5s var(--ease)}
+.tile-glass{--t-a:var(--glass-a);--t-b:var(--glass-b);--t-glow:var(--glass-glow)}
+.tile-head{--t-a:var(--head-a);--t-b:var(--head-b);--t-glow:var(--head-glow)}
+.tile-edge{--t-a:var(--edge-a);--t-b:var(--edge-b);--t-glow:var(--edge-glow)}
+.tile-stack{--t-a:var(--stack-a);--t-b:var(--stack-b);--t-glow:var(--stack-glow)}
+.tile-trio{--t-a:var(--trio-a);--t-b:var(--trio-b);--t-glow:var(--trio-glow)}
+@keyframes tile-in{from{opacity:.55;transform:scale(.988)}to{opacity:1;transform:none}}
+.amp-id{display:flex;flex-wrap:wrap;gap:12px 40px;align-items:flex-end;justify-content:space-between}
+.amp-id h3{font:700 clamp(46px,8.5vw,84px)/.95 var(--font-display);letter-spacing:-.03em}
+.amp-id .spec{margin-top:10px;font:600 13px/1.2 var(--font);letter-spacing:.04em;color:var(--ink-2)}
+.amp-id p[lang=he]{max-width:38ch;font-size:clamp(15px,1.8vw,17px);line-height:1.5;color:var(--ink-2)}
+.faceplate{display:flex;gap:14px 20px;align-items:center;padding-top:clamp(16px,2.4vw,24px);border-top:1px solid rgba(255,255,255,.22)}
+.fp-main{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:14px 12px;align-items:center}
+.fp-level{flex:none;align-self:stretch;display:flex;align-items:center;padding-inline-start:20px;border-inline-start:1px solid rgba(255,255,255,.22)}
+.faceplate .knob{width:70px}
+.faceplate .knob svg{width:62px;height:62px}
+.faceplate .sep{display:none;width:1px;align-self:stretch;margin:4px 6px;background:rgba(255,255,255,.22)}
+.fp-sws{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+@container tile (min-width:950px){.faceplate .sep{display:block}}
+.tile .sw{color:#fff}
+.tile .sw span.act{background:#fff;color:var(--t-b);box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.tile .sw:hover span:not(.act){color:#fff}
+.tile :focus-visible{outline-color:#fff}
+
+/* ---------- cab */
+.cab{background:var(--surface);border-radius:22px;padding:16px;display:grid;grid-template-columns:minmax(240px,420px) 1fr;gap:18px 28px;align-items:center}
+#cabPad{width:100%;height:auto;display:block;touch-action:none;cursor:grab;border-radius:14px;background:var(--bg)}
+#cabPad:active{cursor:grabbing}
+#cabPad .ln{stroke:var(--ink);stroke-width:1.4;fill:none;stroke-linejoin:round}
+#cabPad .thin{stroke:var(--ink-3);stroke-width:.8;fill:none}
+#cabPad .axis{stroke:var(--ink-3);stroke-width:.8;stroke-dasharray:14 3 2 3;fill:none}
+#cabPad .dim{stroke:var(--accent);stroke-width:.9;fill:none}
+#cabPad text{font:600 7.5px var(--font);fill:var(--accent);letter-spacing:.02em}
+#cabPad .mic{fill:var(--accent);stroke:none}
+#cabPad.ext{opacity:.35}
+.cab-side{display:grid;gap:14px;justify-items:start;padding-inline-end:8px}
+.cab-side p{justify-self:stretch;font-size:14px;color:var(--ink-2)}
+.cab-read{display:flex;flex-wrap:wrap;gap:12px 28px}
+.cab-read span{display:block;font:600 10.5px/1 var(--font);letter-spacing:.06em;color:var(--ink-2)}
+.cab-read b{display:block;margin-top:6px;font:600 17px/1.1 var(--font);font-variant-numeric:tabular-nums}
+.filebtn{position:relative;overflow:hidden}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.ir-name{font:500 13px/1.2 var(--font);color:var(--accent)}
+
+.how summary{cursor:pointer;font:600 17px/1.3 var(--font)}
+.how summary::marker{color:var(--ink-2)}
+.guide-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 44px;margin-top:6px}
+.guide h3{margin:22px 0 8px;font:600 17px/1.3 var(--font)}
+.guide p{margin:0 0 8px;max-width:62ch;font-size:14.5px;line-height:1.55;color:var(--ink-2)}
+.guide p b{color:var(--ink);font-weight:600;margin-inline-end:4px}
+.guide kbd{display:inline-block;min-width:1.7em;padding:3px 7px;border-radius:7px;background:var(--control);color:var(--ink);font:600 12.5px/1.2 var(--font);text-align:center}
+.how ol{margin:12px 0 0;padding:0 22px 0 0;display:grid;gap:6px;max-width:68ch;color:var(--ink-2)}
+footer{border-top:1px solid var(--hairline);padding-top:16px;font-size:13px;color:var(--ink-2)}
+footer p{max-width:80ch}
+
+@media (max-width:1119px){
+  .slots{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .mods{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .mods>*{grid-column:span 2}
+  .mods>:nth-child(n+4){grid-column:span 3}
+}
+@media (max-width:720px){
+  .wordmark{flex:1 1 calc(100% - 170px)}
+  .meters{order:1}
+  .bar .seg{order:2;flex:1 1 auto}
+  .bar .seg button{flex:1}
+  .power{order:3}
+  .cab{grid-template-columns:1fr}
+  .faceplate{flex-wrap:wrap;gap:14px 12px}
+  .fp-main,.fp-level{display:contents}
+  .fp-sws{order:1;flex-basis:100%}
+  .stage-head p{flex-basis:100%}
+}
+@media (max-width:680px){
+  .guide-cols{grid-template-columns:minmax(0,1fr)}
+  .board .seg{align-self:flex-start}
+  .s-guitar #guideBtn{margin-left:0}
+  .board{flex-direction:column}
+  .board .ghost{align-self:flex-start;border-radius:980px}
+  .amp-tabs{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .amp-tabs button{grid-column:span 2}
+  .amp-tabs button:nth-child(n+4){grid-column:span 3}
+  .mods{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .mods>*,.mods>:nth-child(n+4){grid-column:auto}
+  .mods>:last-child:nth-child(odd){grid-column:1/-1}
+}
+@media (max-width:480px){
+  .slots{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .seg button{padding:7px 6px;font-size:13px}
+  .power{min-width:0;padding:9px 16px}
+  .faceplate{gap:14px 8px}
+  .faceplate .knob{width:64px}
+  .faceplate .knob svg{width:56px;height:56px}
+  .mod{padding:14px 6px 16px}
+  .knob,.mods .knob{width:56px}
+  .knob svg,.mods .knob svg{width:50px;height:50px}
+}
+@media (max-width:349px){
+  .amp-tabs b{font-size:13px;letter-spacing:0}
+  .mods{grid-template-columns:minmax(0,1fr)}
+  .mods>:last-child:nth-child(odd){grid-column:auto}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+.mod-panel{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:20px;background:rgba(10,10,12,.42);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.mod-panel[hidden]{display:none}
+.mod-big{width:min(640px,94vw);max-height:90vh;overflow:auto;margin:0}
+.mod-x{padding:6px 14px;border-radius:999px;border:1px solid currentColor;background:transparent;cursor:pointer;font:inherit}
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="bar-in">
+    <span class="wordmark" aria-hidden="true">KAHOL</span>
+    <div class="seg" role="group" aria-label="Signal source" id="srcSeg">
+      <button type="button" data-src="demo" aria-pressed="true" lang="he">ריף לדוגמה</button>
+      <button type="button" data-src="file" aria-pressed="false" lang="he">קובץ DI</button>
+      <button type="button" data-src="live" aria-pressed="false" lang="he">גיטרה חיה</button>
+    </div>
+    <button class="power" id="power" type="button" aria-pressed="false"><i></i><span lang="he" id="powerTxt">הפעל</span></button>
+    <div class="meters" aria-label="Levels">
+      <div class="meter"><span>IN</span><div class="bar-track"><i id="mIn"></i></div><b id="clipIn" title="Input clip"></b></div>
+      <div class="meter"><span>OUT</span><div class="bar-track"><i id="mOut"></i></div><b id="clipOut" title="Output clip"></b></div>
+    </div>
+  </div>
+</div>
+
+<main class="page">
+
+  <header class="intro">
+    <div class="intro-top">
+      <h1>KAHOL</h1>
+      <p class="tag" lang="he">שלושה מגברים נקיים וסטאק בגיין גבוה, פדלים וספרינג ריברב. מקלין זכוכיתי ועד דיסטורשן כבד.</p>
+    </div>
+    <dl class="status" aria-label="Session data">
+      <div><dt>Status</dt><dd id="tbStatus">Standby</dd></div>
+      <div><dt>Sample rate</dt><dd id="tbRate">Not started</dd></div>
+      <div><dt>Latency, reported</dt><dd id="tbLat">Not started</dd></div>
+      <div><dt>Source</dt><dd id="tbSrc">Demo riff</dd></div>
+      <div><dt>Oversampling</dt><dd id="tbOs">4x</dd></div>
+    </dl>
+  </header>
+
+  <div class="msg" id="msg" role="status" aria-live="polite" lang="he"></div>
+
+  <section class="panel" id="livePanel" hidden aria-label="Live input">
+    <label><span lang="he">כניסה</span> <select id="devSel"><option value="">System default</option></select></label>
+    <label><span lang="he">ערוץ</span> <select id="chSel"><option value="both">1 + 2</option><option value="1">1</option><option value="2">2</option></select></label>
+    <button class="sw" id="hqSw" type="button" role="switch" aria-checked="false" aria-label="High quality oversampling"><span class="act">LOW LATENCY</span><span>HQ</span></button>
+    <p lang="he" id="liveHint">נגן עם אוזניות, וכבה את ה-Direct Monitor בכרטיס הקול כדי לא לשמוע את הגיטרה פעמיים. מצב HQ מפחית אליאסינג ומוסיף כמה אלפיות שנייה של השהיה.</p>
+  </section>
+
+  <section class="panel" id="filePanel" hidden aria-label="DI file">
+    <label><span lang="he">הקלטת גיטרה נקייה</span> <input type="file" id="fileIn" accept="audio/*"></label>
+    <p lang="he">טען הקלטת DI (גיטרה ישר לכרטיס הקול, בלי מגבר). היא תתנגן בלופ דרך הריג.</p>
+  </section>
+
+  <section class="session" aria-label="Session">
+    <div class="s-presets">
+      <label class="lbl" for="presetSel">Preset</label>
+      <select id="presetSel"></select>
+      <button class="ghost" id="saveBtn" type="button" lang="he">שמור כפריסט</button>
+      <span id="saveRow" hidden class="row">
+        <input type="text" id="saveName" maxlength="28" placeholder="Preset name" aria-label="Preset name">
+        <button class="ghost" id="saveOk" type="button" lang="he">שמור</button>
+        <button class="ghost" id="saveCancel" type="button" lang="he">בטל</button>
+      </span>
+      <button class="ghost" id="delBtn" type="button" lang="he" hidden>מחק פריסט</button>
+      <button class="ghost" id="expBtn" type="button" lang="he">ייצוא הסאונדים שלי</button>
+      <button class="ghost" id="impBtn" type="button" lang="he">ייבוא סאונדים</button>
+      <input type="file" id="impFile" accept=".json,application/json" hidden>
+    </div>
+    <div class="util is-on" id="utilKnobs"></div>
+    <canvas id="scope" width="600" height="104" aria-label="Output waveform"></canvas>
+    <div class="tunerbox">
+      <button class="ghost" id="tunerBtn" type="button" aria-pressed="false" lang="he">טיונר</button>
+      <div class="tuner" id="tuner" hidden>
+        <div class="t-note" id="tNote">--</div>
+        <div class="t-bar"><i id="tNeedle"></i></div>
+        <div class="t-read"><span id="tCents">0 ct</span><span id="tHz">0.0 Hz</span></div>
+        <label class="t-mute" lang="he"><input type="checkbox" id="tMute"> השתק את המגבר בזמן הכיוון</label>
+      </div>
+    </div>
+    <div class="s-guitar">
+      <span class="lbl">Guitar</span>
+      <div class="seg" role="group" aria-label="Guitar" id="gtrSeg"></div>
+      <button class="ghost" id="matchBtn" type="button" aria-pressed="false" lang="he">התאם עוצמה</button>
+      <button class="ghost" id="gtrRenBtn" type="button" lang="he">שנה שם</button>
+      <span id="gtrRow" hidden class="row">
+        <input type="text" id="gtrName" maxlength="8" aria-label="Guitar name">
+        <button class="ghost" id="gtrOk" type="button" lang="he">שמור</button>
+        <button class="ghost" id="gtrCancel" type="button" lang="he">בטל</button>
+      </span>
+      <p class="match" id="matchRead" role="status" lang="he" hidden></p>
+      <button class="ghost" id="guideBtn" type="button" lang="he">מדריך</button>
+    </div>
+  </section>
+
+  <section class="stage" id="stBoard">
+    <header class="stage-head"><h2>Board</h2><p lang="he">מקשים 1 עד 8 מחליפים סאונד, Shift עם 1 או 2 מחליף בנק. לחיצה ארוכה על כפתור שומרת עליו את הסאונד הנוכחי</p></header>
+    <div class="board" id="board">
+      <div class="seg" role="group" aria-label="Bank" id="bankSeg"></div>
+      <div class="slots" id="boardSlots" role="group" aria-label="Board"></div>
+      <button class="ghost" id="storeBtn" type="button" aria-pressed="false" lang="he">שמור לכפתור</button>
+    </div>
+  </section>
+
+  <section class="stage" id="stPre">
+    <header class="stage-head"><h2>Pedals</h2><p lang="he">לפני המגבר, לפי סדר הסיגנל משמאל לימין</p></header>
+    <div class="mods" id="preMods"></div>
+  </section>
+
+  <section class="stage" id="stAmp">
+    <header class="stage-head"><h2>Amp</h2><p lang="he">מגבר אחד, או שלושת הנקיים במקביל</p></header>
+    <div class="amp-tabs" role="tablist" aria-label="Amp" id="ampTabs"></div>
+    <div id="ampPanel" role="tabpanel"></div>
+  </section>
+
+  <section class="stage" id="stCab">
+    <header class="stage-head"><h2>Cabinet</h2><p lang="he">קבינט ומיקרופון</p></header>
+    <div class="cab">
+      <svg id="cabPad" viewBox="0 0 260 150" role="group" tabindex="0" aria-label="Microphone placement. Arrow keys move the microphone."></svg>
+      <div class="cab-side">
+        <div class="cab-read">
+          <div><span>POSITION</span><b id="cabPos">35 %</b></div>
+          <div><span>DISTANCE</span><b id="cabDist">7 cm</b></div>
+          <div><span>CABINET</span><b id="cabName">1x15 OPEN</b></div>
+        </div>
+        <p lang="he">גרור את המיקרופון. קרוב למרכז הרמקול הצליל בהיר וחד, לכיוון השוליים הוא מתעגל. ריחוק מהרמקול מוריד בס.</p>
+        <div class="row">
+          <label class="ghost filebtn"><span lang="he">טען IR משלך</span><input type="file" id="irIn" accept="audio/*,.wav" aria-label="Load impulse response"></label>
+          <button class="ghost" id="irClear" type="button" lang="he" hidden>חזור לקבינט המובנה</button>
+          <span id="irName" class="ir-name"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="stage" id="stPost">
+    <header class="stage-head"><h2>Effects</h2><p lang="he">אחרי המיקרופון: דינמיקה, טרמולו, ריברב ודיליי</p></header>
+    <div class="mods" id="postMods"></div>
+  </section>
+
+  <details class="how" lang="he">
+    <summary>איך מנגנים דרכו גיטרה חיה</summary>
+    <ol>
+      <li>פתח את הקובץ KAHOL.html בכרום במחשב. בתצוגה משובצת בתוך אפליקציה אחרת הדפדפן חוסם כניסת אודיו, ושם יעבדו רק הריף לדוגמה וקובץ DI.</li>
+      <li>חבר את הגיטרה לכרטיס הקול ושים אוזניות.</li>
+      <li>בחר "גיטרה חיה", לחץ "הפעל" ואשר גישה למיקרופון.</li>
+      <li>בחר את כרטיס הקול ברשימת הכניסות, ואת הערוץ שאליו הגיטרה מחוברת.</li>
+      <li>כוון את INPUT כך שנורת ה-IN תידלק רק בפריטות הכי חזקות.</li>
+    </ol>
+  </details>
+
+  <details class="how guide" id="guide" lang="he">
+    <summary>מדריך: מה עושה כל דבר</summary>
+    <div class="guide-cols">
+      <div>
+        <h3>איך זה בנוי</h3>
+        <p>האות עובר כמו בריג אמיתי: גיטרה, <span dir="ltr">INPUT</span> ו-<span dir="ltr">GATE</span>, הפדלים לפי הסדר, מגבר אחד (או שלושה במקביל), הקבינט והמיקרופון שלו, ואחריהם אפקטי האולפן ו-<span dir="ltr">OUTPUT</span>.</p>
+        <p><b dir="ltr">INPUT</b> כמה חזק הגיטרה נכנסת למגברים. הוא שייך לגיטרה ולא לסאונד, ולכן החלפת סאונד לא מזיזה אותו.</p>
+        <p><b dir="ltr">GATE</b> סוגר את האות בין משפטים כדי להעלים רעש. בגיין גבוה כדאי להרים אותו.</p>
+        <p><b dir="ltr">OUTPUT</b> הווליום הסופי. לא משנה את הצליל.</p>
+
+        <h3>רגישות לנגינה</h3>
+        <p>המגברים והאוברדרייבים מגיבים לחוזק הפריטה. בפריטה חלשה הסאונד נשאר נקי, וככל שמכים חזק יותר הוא נפתח ונשבר לאוברדרייב. הורדת הווליום בגיטרה מנקה באותו אופן.</p>
+        <p><b>איפה זה נשבר</b> <span dir="ltr">GAIN</span> (ב-<span dir="ltr">GLASS</span> זה <span dir="ltr">VOLUME</span>) קובע כמה חזק צריך לנגן עד שהסאונד נשבר. הסאונדים שבבנק B בנויים סביב זה.</p>
+        <p><b>התאמת עוצמה</b> גורמת לשבירה לשבת באותו מקום בכל גיטרה. בוחרים גיטרה, לוחצים "התאם עוצמה" ומנגנים כמה שניות הכי חזק שאפשר.</p>
+
+        <h3>סאונדים, לוח ובנקים</h3>
+        <p><b>סאונדים</b> ברשימה נמצאים הסאונדים המובנים ואלה ששמרת. "שמור כפריסט" שומר הכול חוץ מ-<span dir="ltr">INPUT</span> ו-<span dir="ltr">OUTPUT</span>.</p>
+        <p><b>הלוח</b> שמונה כפתורים לסאונדים שמחליפים ביניהם. לחיצה טוענת. כדי לשים את הסאונד הנוכחי על כפתור לוחצים "שמור לכפתור" ואז על הכפתור, או לחיצה ארוכה עליו.</p>
+        <p><b>בנקים</b> A ו-B הם שני לוחות של שמונה. בנק A הולך מנקי לכבד, ובנק B נפתח בסאונדים שבנויים סביב רגישות לפריטה.</p>
+
+        <h3>גיטרות</h3>
+        <p>שלוש גיטרות, לכל אחת <span dir="ltr">INPUT</span> משלה. בוחרים את הגיטרה שביד והעוצמה מתיישרת מיד, בלי לגעת בסאונדים.</p>
+
+        <h3>מקשים</h3>
+        <p><kbd>1</kbd> עד <kbd>8</kbd> כפתורי הלוח.</p>
+        <p><kbd dir="ltr">Shift 1</kbd> <kbd dir="ltr">Shift 2</kbd> בנק A ובנק B.</p>
+        <p><kbd>G</kbd> <kbd>H</kbd> <kbd>E</kbd> <kbd>S</kbd> <kbd>T</kbd> המגברים, לפי האות הראשונה של השם.</p>
+        <p><kbd>0</kbd> הגיטרה הבאה.</p>
+        <p><kbd>U</kbd> טיונר, פתיחה וסגירה.</p>
+        <p><kbd dir="ltr">Shift L W A D P</kbd> הפדלים LIFT, SWEEP, AMBER, DUO ו-SLAP, כל אחד פעם להדליק ופעם לכבות.</p>
+        <p><kbd>רווח</kbd> הפעלה ועצירה.</p>
+      </div>
+      <div>
+        <h3>מגברים</h3>
+        <p><b dir="ltr">GLASS</b> 40 ואט, רמקול 15 אינץ' אחד, גב פתוח. הקומבו האמריקאי הנקי הקלאסי: מידים חפורים, גבוהים זכוכיתיים ובס עמוק. נקי סביב 4 עד 5, ועל סף השבירה מ-7 בערך.</p>
+        <p><b dir="ltr">HEADROOM</b> ראש 100 ואט עם קבינט <span dir="ltr">2x12</span> סגור. מגבר נקי בסגנון בוטיק עם טווח נקי עצום: מלא, רחב ויציב גם כשמנגנים חזק, והבסיס הכי טוב לפדלים. <span dir="ltr">BOOST</span> דוחף אותו אל מעבר לסף.</p>
+        <p><b dir="ltr">EDGE</b> 50 ואט, <span dir="ltr">2x12</span> פתוח. מגבר שמן עם מידים קדמיים שיושב על סף השבירה ועוקב אחרי הפריטה יותר מכל האחרים. <span dir="ltr">THICK</span> ממלא את המידים.</p>
+        <p><b dir="ltr">STACK</b> ראש 100 ואט עם קבינט <span dir="ltr">4x12</span> סגור. הסטאק הבריטי בגיין גבוה. <span dir="ltr">CRUNCH</span> הוא ריתם פתוח של רוק קלאסי שמתנקה בפריטה קלה, <span dir="ltr">LEAD</span> רווי ושר, ו-<span dir="ltr">TIGHT</span> מהדק את הבס לריפים מהירים.</p>
+        <p><b dir="ltr">TRIO</b> שלושת המגברים הנקיים יחד, כל אחד עם הכיוון מהלשונית שלו. כאן מאזנים ביניהם כמו במיקסר.</p>
+
+        <h3>פדלים, לפני המגבר</h3>
+        <p><b dir="ltr">LIFT</b> בוסט נקי של עד <span dir="ltr">20 dB</span> שדוחף את המגבר חזק יותר. <span dir="ltr">GRIT</span> מוסיף מעט חספוס משלו.</p>
+        <p><b dir="ltr">SWEEP</b> פילטר שנפתח עם כל פריטה (אוטו-וואה). <span dir="ltr">SENS</span> קובע כמה בקלות, <span dir="ltr">PEAK</span> כמה חד, והמתגים בוחרים כיוון, מהירות וטווח.</p>
+        <p><b dir="ltr">AMBER</b> אוברדרייב שקוף בגיין נמוך עד בינוני. שומר על אופי המגבר, והכי רגיש לפריטה מבין הדרייבים.</p>
+        <p><b dir="ltr">DUO</b> אוברדרייב עם שני קולות. <span dir="ltr">MID</span> הדוק עם דגש במידים שחותך בסולואים. <span dir="ltr">OPEN</span> מלא יותר וקרוב למגבר שנשבר.</p>
+        <p><b dir="ltr">SLAP</b> דיליי קצר (סלאפבק) לפני המגבר.</p>
+
+        <h3>קבינט</h3>
+        <p><b dir="ltr">POSITION</b> לאן המיקרופון מכוון. 0 הוא מרכז הרמקול (בהיר), 10 הוא הקצה (עגול).</p>
+        <p><b dir="ltr">DISTANCE</b> רחוק יותר פירושו פחות בס ויותר אוויר.</p>
+        <p><b>טען IR משלך</b> מחליף את הקבינט המובנה בקובץ אימפולס שלך.</p>
+
+        <h3>אפקטים, אחרי המיקרופון</h3>
+        <p><b dir="ltr">SQUEEZE</b> קומפרסור. מיישר את הדינמיקה ומוסיף סוסטיין. הוא גם מסתיר חלק מהרגישות לפריטה, אז בסאונדים של סף שבירה כדאי להשתמש בו בעדינות.</p>
+        <p><b dir="ltr">SWAY</b> טרמולו. <span dir="ltr">AMP</span> הוא רעד הווליום הקלאסי, וב-<span dir="ltr">HARMONIC</span> הבס והגבוהים נעים זה מול זה.</p>
+        <p><b dir="ltr">SPRING</b> ספרינג ריברב בסגנון שנות השישים.</p>
+        <p><b dir="ltr">ECHO</b> דיליי נקי. <span dir="ltr">PING</span> מקפיץ את החזרות בין שמאל לימין.</p>
+        <p><b dir="ltr">ROOM</b> ריברב אולפני, <span dir="ltr">PLATE</span> או <span dir="ltr">HALL</span>.</p>
+      </div>
+    </div>
+  </details>
+
+  <footer lang="he">
+    <p>מודל DSP מקורב שנבנה מאפס, לא מדידה של ציוד אמיתי. גרירה למעלה ולמטה מסובבת כפתור, Shift לכיוון עדין, לחיצה כפולה מחזירה לברירת המחדל, רווח מפעיל ועוצר. שאר המקשים מפורטים במדריך.</p>
+  </footer>
+</main>
+
+<script>
+(() => {
+'use strict';
+
+/* ================================================================ helpers */
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const expo = (a, b, t) => a * Math.pow(b / a, t);
+const dB = d => Math.pow(10, d / 20);
+const qdb = q => 20 * Math.log10(q);
+const mk = (fn, n = 4097) => { const c = new Float32Array(n); for (let i = 0; i < n; i++) c[i] = fn(i / (n - 1) * 2 - 1); return c; };
+// A stage is dead straight around zero, so quiet playing stays clean, then it bends, sooner on the positive side
+// (a > 1 gives the negative side more room). D sets where the bend starts and p how sudden it is. Unity small-signal gain.
+const knee = (D, p, a = 1) => x => { const u = D * x, v = Math.abs(u) / (u >= 0 ? 1 : a); return u / (D * Math.pow(1 + Math.pow(v, p), 1 / p)); };
+const ABS = mk(Math.abs), ZERO = new Float32Array(3);
+const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+
+function rbj(type, sr, f, Q) {
+  const w = 2 * Math.PI * f / sr, cs = Math.cos(w), al = Math.sin(w) / (2 * Q), a0 = 1 + al;
+  let b0, b1, b2;
+  if (type === 'lp') { b0 = (1 - cs) / 2; b1 = 1 - cs; b2 = b0; } else { b0 = (1 + cs) / 2; b1 = -(1 + cs); b2 = b0; }
+  return [b0 / a0, b1 / a0, b2 / a0, -2 * cs / a0, (1 - al) / a0];
+}
+function filt(x, c, wrap) {
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  const step = v => { const y = c[0] * v + c[1] * x1 + c[2] * x2 - c[3] * y1 - c[4] * y2; x2 = x1; x1 = v; y2 = y1; y1 = y; return y; };
+  if (wrap) for (let i = Math.max(0, x.length - 8192); i < x.length; i++) step(x[i]);
+  for (let i = 0; i < x.length; i++) x[i] = step(x[i]);
+  return x;
+}
+const unitEnergy = x => { let e = 0; for (let i = 0; i < x.length; i++) e += x[i] * x[i]; const g = e > 0 ? 1 / Math.sqrt(e) : 0; for (let i = 0; i < x.length; i++) x[i] *= g; return x; };
+
+/* ================================================================ offline synthesis */
+// Plucked string (Karplus-Strong with pick-position comb), mixed into a looping buffer.
+function ksNote(out, sr, t0, f, dur, vel, rnd) {
+  const s = 0.18 + 0.25 * (1 - vel);
+  const L = sr / f - s, N = Math.ceil(L) + 2, line = new Float32Array(N);
+  const T60 = clamp(lerp(5.5, 2.2, (f - 100) / 350), 2.2, 5.5), rho = Math.pow(10, -3 / (T60 * f));
+  const exN = Math.floor(sr / f), ex = new Float32Array(exN), br = 0.22 + 0.6 * vel;
+  let lp = 0, mean = 0;
+  for (let i = 0; i < exN; i++) { lp += br * ((rnd() * 2 - 1) - lp); ex[i] = lp; mean += lp; }
+  mean /= exN;
+  const pp = Math.max(1, Math.floor(exN * 0.14)), ex2 = new Float32Array(exN);
+  for (let i = 0; i < exN; i++) ex2[i] = (ex[i] - mean) - (i >= pp ? ex[i - pp] - mean : 0);
+  const total = Math.floor(dur * sr), rel = Math.floor(0.04 * sr), start = Math.floor(t0 * sr), len = out.length, amp = 0.5 * vel;
+  let w = 0, last = 0;
+  for (let n = 0; n < total; n++) {
+    let rp = w - L; while (rp < 0) rp += N;
+    const i0 = Math.floor(rp), fr = rp - i0, a = line[i0 % N], b = line[(i0 + 1) % N];
+    const y = a + (b - a) * fr, fl = (1 - s) * y + s * last; last = y;
+    const v = rho * fl + (n < exN ? ex2[n] : 0);
+    line[w] = v; w = (w + 1) % N;
+    out[(start + n) % len] += v * amp * (n > total - rel ? (total - n) / rel : 1);
+  }
+}
+// An original two-bar figure (Am7 to D9), used only to audition tones.
+function makeDemo(sr) {
+  const beat = 60 / 68, len = Math.round(8 * beat * sr), out = new Float32Array(len), rnd = rng(7);
+  const ev = [
+    [0, 110.00, 3.6, .95], [0.5, 164.81, 1.4, .6], [1, 196.00, 1.0, .7], [1, 261.63, 1.0, .7], [1.75, 220.00, .5, .5],
+    [2, 261.63, 1.2, .75], [2, 329.63, 1.2, .8], [3, 293.66, .3, .7], [3.25, 329.63, .5, .75], [3.5, 392.00, .6, .85],
+    [4, 146.83, 3.6, .95], [4.5, 220.00, 1.4, .6], [5, 261.63, 1.0, .7], [5, 369.99, 1.0, .75], [5.75, 329.63, .4, .55],
+    [6, 440.00, 1.3, 1.0], [7, 392.00, .5, .8], [7.5, 329.63, .3, .7], [7.75, 293.66, .3, .65]
+  ];
+  for (const [b, f, d, v] of ev) ksNote(out, sr, b * beat, f, d * beat, v, rnd);
+  filt(out, rbj('lp', sr, 4400, 1.4), true); filt(out, rbj('hp', sr, 70, .707), true);
+  let pk = 0; for (let i = 0; i < len; i++) pk = Math.max(pk, Math.abs(out[i]));
+  const g = 0.42 / pk; for (let i = 0; i < len; i++) out[i] *= g;
+  return out;
+}
+// Spring tank: two dispersive delay loops (stretched all-pass chains), band-limited like a real tank.
+function springIR(sr, decay) {
+  const len = Math.floor(sr * Math.min(4.4, decay * 1.25 + 0.4)), out = new Float32Array(len);
+  const K = Math.max(1, Math.round(sr / 8600)), M = 56, a = 0.62, gd = Math.round(M * K * (1 - a) / (1 + a));
+  for (const sp of [{ D: 0.0403, amp: 1 }, { D: 0.0531, amp: 0.85 }]) {
+    const xs = new Float32Array(M * K), ys = new Float32Array(M * K);
+    const Dn = Math.max(8, Math.round(sp.D * sr) - gd), ring = new Float32Array(Dn), g = -Math.pow(10, -3 * sp.D / decay);
+    let w = 0, lp = 0;
+    for (let n = 0; n < len; n++) {
+      lp += 0.55 * (ring[w] - lp);
+      let v = (n === 0 ? 1 : 0) + g * lp; const ki = n % K;
+      for (let m = 0; m < M; m++) { const idx = m * K + ki, y = a * v + xs[idx] - a * ys[idx]; xs[idx] = v; ys[idx] = y; v = y; }
+      ring[w] = v; w = (w + 1) % Dn; out[n] += v * sp.amp;
+    }
+  }
+  const lpc = rbj('lp', sr, 3900, .707);
+  filt(out, lpc); filt(out, lpc); filt(out, rbj('hp', sr, 140, .707));
+  return unitEnergy(out);
+}
+// Plate / hall: decaying noise that darkens over time.
+function roomIRHarm(sr, decay, hall, seed) {
+  const len = Math.max(1, Math.floor(sr * (decay * 1.15 + .1))), out = new Float32Array(len), root = hall ? 73.4 : 110, build = hall ? .035 : .004, TP = 2 * Math.PI;
+  for (let k = 1; k <= 32; k++) { const f = root * k; if (f > .45 * sr) break; const tau = decay / (1 + .12 * (k - 1)), amp = 1 / k, ph = TP * ((k * 0.6180339887 + seed * .37) % 1);
+    for (let n = 0; n < len; n++) { const t = n / sr; out[n] += amp * Math.sin(TP * f * t + ph) * Math.exp(-6.9 * t / tau) * (1 - Math.exp(-t / build)); } }
+  let e = 0; for (let n = 0; n < len; n++) e += out[n] * out[n];
+  const g = e > 0 ? 1 / Math.sqrt(e) : 0; for (let n = 0; n < len; n++) out[n] *= g; return out;
+}
+function roomIR(sr, decay, hall, seed) {
+  const len = Math.floor(sr * (decay * 1.15 + 0.1)), out = new Float32Array(len), rnd = rng(seed);
+  let lp = 0; const c0 = hall ? 0.5 : 0.85, c1 = hall ? 0.07 : 0.2, build = hall ? 0.035 : 0.004;
+  for (let n = 0; n < len; n++) {
+    const t = n / sr, c = lerp(c0, c1, Math.min(1, t / decay));
+    lp += c * ((rnd() * 2 - 1) - lp);
+    out[n] = lp * Math.exp(-6.9 * t / decay) * (1 - Math.exp(-t / build));
+  }
+  filt(out, rbj('hp', sr, hall ? 160 : 220, .707));
+  return unitEnergy(out);
+}
+
+/* ================================================================ voicings */
+const VOX = {
+  glass: { label: '1x15 OPEN', hp: 72, brightF: 2100, preMid: 0, D1: 4, p1: 2, a1: 1.5, scoopF: 480, scoopQ: .55, scoopDb: -6.5, bassF: 110, midF: 500, trebF: 3200, D2: 2.4, p2: 3, sag: .5, trim: 2.49, pre0: .3924, pow0: 2.2,
+    cab: { hp: 75, hpQ: .9, resF: 95, resDb: 2.2, dipF: 420, dipDb: -2.5, pkF: 2200, pkDb: 1.5, lp: 4300 } },
+  head: { label: '2x12 CLOSED', hp: 48, brightF: 2400, preMid: 0, D1: 5, p1: 2, a1: 1.5, scoopF: 600, scoopQ: .6, scoopDb: -4, bassF: 95, midF: 650, trebF: 3600, D2: 2.2, p2: 4, sag: .3, trim: 4.7, pre0: .2774, pow0: 1.581,
+    cab: { hp: 68, hpQ: .8, resF: 112, resDb: .5, dipF: 350, dipDb: -1.5, pkF: 2600, pkDb: 2, lp: 5000 } },
+  edge: { label: '2x12 OPEN', hp: 76, brightF: 2200, preMid: 3, D1: 12, p1: 2, a1: 1.5, scoopF: 550, scoopQ: .6, scoopDb: -5, bassF: 120, midF: 750, trebF: 3000, D2: 2.2, p2: 3, sag: .5, trim: 1.9, pre0: .7311, pow0: 1.265,
+    cab: { hp: 85, hpQ: 1.0, resF: 125, resDb: 2.5, dipF: 450, dipDb: -2, pkF: 2900, pkDb: 4, lp: 4700 } },
+  // High-gain stack: the gain control sits between the first and second preamp stage, a third stage joins in LEAD.
+  stack: { label: '4x12 CLOSED', hp: 70, brightF: 1800, preMid: 4, pmF: 900, D1: 3, p1: 2, a1: 1.5, scoopF: 650, scoopQ: .6, scoopDb: -4, bassF: 110, midF: 800, trebF: 3200, D2: 2.3, p2: 3, sag: .5, trim: 1, pre0: 1.2, pow0: 1.265,
+    c1: 110, l1: 7500, g2: .5, D1b: 5, p1b: 2, a1b: 2, c2: 40, l2: 5500, g3: 6, D1c: 3, p1c: 3, a1c: 1.5,
+    cab: { hp: 82, hpQ: 1.15, resF: 118, resDb: 4.5, dipF: 420, dipDb: -3, pkF: 2700, pkDb: 3, lp: 4700 } }
+};
+const AMP_IDS = ['glass', 'head', 'edge', 'stack'];
+const TRIO_IDS = ['glass', 'head', 'edge'];
+// STACK: level taken back as its stages saturate, so loudness stays put across the gain range (fitted by measurement).
+const STACK_COMP = { crunch: [5.56, 1.48, -1.83, -4.26, -5.88, -6.8], lead: [-5.88, -7.69, -8.7, -9.15, -9.25, -9.15] }, EDGE_COMP = [.13, .45, 1.17, 2.3, 3.49, 4.4];
+const gainTable = (t, gain) => { const pos = clamp(gain, 0, 1) * 5, i = Math.min(Math.floor(pos), 4); return dB(lerp(t[i], t[i + 1], pos - i)); };
+const stackComp = (gain, lead) => gainTable(lead ? STACK_COMP.lead : STACK_COMP.crunch, gain);
+const PRE_ORDER = ['lift', 'sweep', 'amber', 'duo', 'slap'];
+const POST_ORDER = ['comp', 'trem', 'spring', 'echo', 'room'];
+
+/* ================================================================ audio graph */
+function buildRig(ctx, S) {
+  const R = { ctx, shapers: [], ir: null, muted: false };
+  let snap = true;
+  const G = (v = 1) => { const g = ctx.createGain(); g.gain.value = v; return g; };
+  const BQ = (type, f, q, gain) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; if (q != null) b.Q.value = q; if (gain != null) b.gain.value = gain; return b; };
+  const WS = (curve, audio = true) => { const w = ctx.createWaveShaper(); w.curve = curve; if (audio) R.shapers.push(w); return w; };
+  const chain = (...n) => { for (let i = 0; i < n.length - 1; i++) n[i].connect(n[i + 1]); return n[n.length - 1]; };
+  const P = (param, v) => { if (snap) param.value = v; else param.setTargetAtTime(v, ctx.currentTime, 0.02); };
+  // Envelope follower: rectify, smooth, scale. Its output drives AudioParams directly, so it adds no latency.
+  const follower = (src, hz, pre = 1) => { const a = WS(ABS, false), lp = BQ('lowpass', hz, -6), out = G(pre); chain(src, a, lp, out); return { out, lp }; };
+  const later = (fn, ms) => { let t = 0; return () => { if (snap) { fn(); return; } clearTimeout(t); t = setTimeout(fn, ms); }; };
+
+  /* input */
+  R.src = G(); R.src.channelCount = 1; R.src.channelCountMode = 'explicit';
+  const inGain = G(), gate = G(1);
+  chain(R.src, inGain, gate);
+  const gateDet = follower(inGain, 30, 20), gateSh = WS(ZERO, false);
+  gateDet.out.connect(gateSh); gateSh.connect(gate.gain);
+  R.inAn = ctx.createAnalyser(); R.inAn.fftSize = 4096; inGain.connect(R.inAn);
+
+  const U = {}, APPLY = {};
+  APPLY.in = () => {
+    P(inGain.gain, dB(lerp(-12, 24, S['in.gain'])));
+    const k = S['in.gate'], thr = k < 0.01 ? 0 : expo(0.0003, 0.05, k) * 20;
+    gateSh.curve = thr ? mk(x => { const e = Math.max(0, x), lo = thr * .5, hi = thr * 1.6, t = clamp((e - lo) / (hi - lo), 0, 1); return t * t * (3 - 2 * t) - 1; }) : ZERO;
+  };
+
+  /* LIFT: clean boost, optional grit */
+  { const i = G(), o = G(), g = G(), sh = WS(null), grit = mk(knee(2.2, 2, 1.5));
+    chain(i, g, sh, o); U.lift = { in: i, out: o };
+    APPLY.lift = () => { P(g.gain, dB(S['lift.level'] * 20)); sh.curve = S['lift.grit'] ? grit : null; P(o.gain, S['lift.grit'] ? .85 : 1); }; }
+
+  /* SWEEP: envelope filter */
+  { const i = G(), o = G(), f = BQ('lowpass', 300, 12), det = follower(i, 14, 1), sens = G(10), sat = WS(mk(x => Math.tanh(2.2 * Math.max(0, x))), false), depth = G(4000);
+    chain(det.out, sens, sat, depth); depth.connect(f.detune); chain(i, f, o); U.sweep = { in: i, out: o };
+    APPLY.sweep = () => {
+      const up = !S['sweep.down'], base = S['sweep.hi'] ? 380 : 170, range = 4000, pk = S['sweep.peak'];
+      P(f.frequency, up ? base : base * Math.pow(2, range / 1200)); P(depth.gain, up ? range : -range);
+      P(f.Q, lerp(5, 20, pk)); P(sens.gain, expo(3, 80, S['sweep.sens'])); P(det.lp.frequency, S['sweep.fast'] ? 16 : 5);
+      P(o.gain, lerp(1.5, .7, pk) * (up ? .6 : 1.8));
+    }; }
+
+  /* AMBER: transparent mid-gain overdrive. Bass is shelved down before the clip and restored after, so lows stay clean. */
+  { const i = G(), o = G(), pre = BQ('lowshelf', 320, null, -9), drv = G(), sh = WS(mk(knee(2.2, 2, 1.4))), post = BQ('lowshelf', 320, null, 7), lp = BQ('lowpass', 6500, -3), tr = BQ('highshelf', 2200, null, 0), mu = G();
+    chain(i, pre, drv, sh, post, lp, tr, mu, o); U.amber = { in: i, out: o };
+    APPLY.amber = () => { const d = expo(1.5, 40, S['amber.gain']); P(drv.gain, d); P(mu.gain, .94 * Math.pow(d, -.6)); P(tr.gain, (S['amber.treble'] - .5) * 20); P(o.gain, dB(lerp(-14, 10, S['amber.level']))); }; }
+
+  /* DUO: two overdrive characters. MID = tight lows, mid hump. OPEN = fuller, softer clip. */
+  { const i = G(), o = G(), pre = BQ('lowshelf', 720, null, -14), drv = G(), sh = WS(null), post = BQ('lowshelf', 720, null, 9), tone = BQ('lowpass', 2500, -3), fix = BQ('lowpass', 6000, -3), mu = G();
+    const cMid = mk(knee(2, 2, 1.15)), cOpen = mk(knee(2.2, 2, 1.3));
+    chain(i, pre, drv, sh, post, tone, fix, mu, o); U.duo = { in: i, out: o };
+    APPLY.duo = () => {
+      const open = S['duo.open'], g = S['duo.gain'], d = open ? expo(1.5, 30, g) : expo(3, 110, g);
+      sh.curve = open ? cOpen : cMid;
+      P(pre.frequency, open ? 220 : 720); P(pre.gain, open ? -6 : -14); P(post.frequency, open ? 220 : 720); P(post.gain, open ? 5 : 9);
+      P(drv.gain, d); P(mu.gain, (open ? 1.045 : 1.256) * Math.pow(d, -.59));
+      P(tone.frequency, open ? expo(1500, 9000, S['duo.tone']) : expo(900, 5200, S['duo.tone']));
+      P(o.gain, dB(lerp(-14, 10, S['duo.level'])));
+    }; }
+
+  /* SLAP: short analog-style delay in front of the amp */
+  { const i = G(), o = G(), d = ctx.createDelay(1), lp = BQ('lowpass', 2400, -3), hp = BQ('highpass', 140, -3), fb = G(.2), wet = G(.3), lfo = ctx.createOscillator(), lfoG = G(0.0005);
+    lfo.frequency.value = 0.7; lfo.connect(lfoG); lfoG.connect(d.delayTime); lfo.start();
+    i.connect(o); chain(i, d, lp, hp, wet, o); hp.connect(fb); fb.connect(d); U.slap = { in: i, out: o };
+    APPLY.slap = () => { P(d.delayTime, lerp(.04, .45, S['slap.time'])); P(fb.gain, S['slap.fb'] * .85); P(wet.gain, S['slap.blend'] * 1.1); }; }
+
+  /* amps */
+  const A = {};
+  const ampIn = G(), ampSum = G(), ampLevel = G(), irConv = ctx.createConvolver();
+  irConv.connect(ampSum); ampSum.connect(ampLevel);
+  for (const id of AMP_IDS) {
+    const V = VOX[id], c = V.cab, a = { V };
+    a.in = G(); a.hp = BQ('highpass', V.hp, -3); a.bright = BQ('highshelf', V.brightF, null, 0); a.pm = BQ('peaking', V.pmF || 800, .7, V.preMid);
+    a.pre = G(); a.s1 = WS(mk(knee(V.D1, V.p1, V.a1))); a.dc = BQ('highpass', 25, -6);
+    a.scoop = BQ('peaking', V.scoopF, V.scoopQ, V.scoopDb);
+    a.bass = BQ('lowshelf', V.bassF, null, 0); a.mid = BQ('peaking', V.midF, .7, 0); a.treb = BQ('highshelf', V.trebF, null, 0); a.deep = BQ('lowshelf', 85, null, 0);
+    a.pow = G(); a.sag = G(1); a.s2 = WS(mk(knee(V.D2, V.p2))); a.pres = BQ('highshelf', 3200, null, 0); a.trim = G(V.trim);
+    let pre = chain(a.in, a.hp, a.bright, a.pm, a.pre, a.s1);
+    if (V.g2) { a.c1 = BQ('highpass', V.c1, -6); a.l1 = BQ('lowpass', V.l1, -3); a.g2 = G(V.g2); a.s1b = WS(mk(knee(V.D1b, V.p1b, V.a1b)));
+      a.c2 = BQ('highpass', V.c2, -6); a.l2 = BQ('lowpass', V.l2, -3); a.g3 = G(1); a.s1c = WS(null); a.lead = mk(knee(V.D1c, V.p1c, V.a1c));
+      pre = chain(pre, a.c1, a.l1, a.g2, a.s1b, a.c2, a.l2, a.g3, a.s1c); }
+    chain(pre, a.dc, a.scoop, a.bass, a.mid, a.treb, a.deep, a.pow, a.sag, a.s2, a.pres, a.trim);
+    const sd = follower(a.pow, 5, 1), sa = G(-V.sag); sd.out.connect(sa); sa.connect(a.sag.gain);
+    a.chp = BQ('highpass', c.hp, qdb(c.hpQ)); a.cres = BQ('peaking', c.resF, 1.1, c.resDb); a.cdip = BQ('peaking', c.dipF, .9, c.dipDb); a.cpk = BQ('peaking', c.pkF, 1.3, c.pkDb);
+    a.cprox = BQ('lowshelf', 160, null, 0); a.clp1 = BQ('lowpass', c.lp, qdb(.85)); a.clp2 = BQ('lowpass', c.lp * 1.2, qdb(.6)); a.clp3 = BQ('lowpass', c.lp * 1.5, qdb(.6));
+    a.cabIn = G(); a.cabOut = G(); a.out = G();
+    chain(a.cabIn, a.chp, a.cres, a.cdip, a.cpk, a.cprox, a.clp1, a.clp2, a.clp3, a.cabOut);
+    A[id] = a;
+  }
+  // Turning gain or master up changes breakup more than loudness: part of the level change is taken back at the amp's output.
+  const drive = (a, pre, pow, comp = 1) => { P(a.pre.gain, pre); P(a.pow.gain, pow); P(a.trim.gain, a.V.trim * Math.pow(pre / a.V.pre0, -.5) * Math.pow(pow / a.V.pow0, -.6) * comp); };
+  APPLY.glass = () => { const a = A.glass, v = S['glass.vol'];
+    drive(a, .09 * Math.pow(10, 1.42 * v), 2.2); P(a.bright.gain, S['glass.bright'] ? 4 * (1 - .6 * v) : 0);
+    P(a.bass.gain, (S['glass.bass'] - .5) * 24); P(a.treb.gain, (S['glass.treble'] - .5) * 22); };
+  APPLY.head = () => { const a = A.head, v = S['head.gain'];
+    drive(a, .08 * Math.pow(10, 1.2 * v) * (S['head.boost'] ? 2.6 : 1), .5 * Math.pow(10, S['head.master'])); P(a.bright.gain, S['head.bright'] ? 5 * (1 - .5 * v) : 0);
+    P(a.bass.gain, (S['head.bass'] - .5) * 22); P(a.mid.gain, (S['head.mid'] - .5) * 18); P(a.treb.gain, (S['head.treble'] - .5) * 22);
+    P(a.deep.gain, S['head.deep'] ? 2.5 : 0); };
+  APPLY.edge = () => { const a = A.edge, v = S['edge.gain'], thick = S['edge.thick'];
+    drive(a, .13 * Math.pow(10, 1.5 * v), .4 * Math.pow(10, S['edge.master']), gainTable(EDGE_COMP, v)); P(a.bright.gain, S['edge.bright'] ? 5 * (1 - .6 * v) : 0);
+    P(a.bass.gain, (S['edge.bass'] - .5) * 22); P(a.mid.gain, (S['edge.mid'] - .5) * 18); P(a.treb.gain, (S['edge.treble'] - .5) * 22);
+    P(a.scoop.gain, thick ? -1 : a.V.scoopDb); P(a.mid.frequency, thick ? 620 : a.V.midF); P(a.deep.gain, thick ? 2 : 0);
+    P(a.pres.gain, (S['edge.pres'] - .5) * 16); };
+  APPLY.stack = () => { const a = A.stack, V = a.V, v = S['stack.gain'], lead = !!S['stack.lead'], pow = .4 * Math.pow(10, S['stack.master']);
+    P(a.pre.gain, V.pre0); P(a.g2.gain, V.g2 * Math.pow(10, 1.38 * v)); P(a.pow.gain, pow); P(a.trim.gain, V.trim * Math.pow(pow / V.pow0, -.6) * stackComp(v, lead));
+    a.s1c.curve = lead ? a.lead : null; P(a.g3.gain, lead ? V.g3 : 1);
+    P(a.hp.frequency, S['stack.tight'] ? 130 : V.hp); P(a.bright.gain, 4 * (1 - .8 * v)); P(a.deep.gain, 5.5);
+    P(a.bass.gain, (S['stack.bass'] - .5) * 22); P(a.mid.gain, (S['stack.mid'] - .5) * 18); P(a.treb.gain, (S['stack.treble'] - .5) * 22);
+    P(a.pres.gain, (S['stack.pres'] - .5) * 16); };
+  const ampOutGains = () => { const trio = S['amp.sel'] === 'trio'; for (const id of AMP_IDS) P(A[id].out.gain, trio && TRIO_IDS.includes(id) ? S['trio.' + id] * .58 : 1); };
+  APPLY.trio = ampOutGains;
+  APPLY.amp = () => { P(ampLevel.gain, dB(lerp(-18, 12, S['amp.level']))); ampOutGains(); };
+  APPLY.cab = () => { const p = S['cab.pos'], d = S['cab.dist'];
+    for (const id of AMP_IDS) { const a = A[id], c = a.V.cab, lp = c.lp * lerp(1.25, .72, p) * lerp(1, .9, d);
+      P(a.clp1.frequency, lp); P(a.clp2.frequency, lp * 1.2); P(a.clp3.frequency, lp * 1.5); P(a.cpk.gain, c.pkDb + lerp(3, -2.5, p)); P(a.cres.gain, c.resDb + lerp(-.5, 1.5, p)); P(a.cprox.gain, lerp(3.5, -2.5, d)); } };
+
+  /* SQUEEZE: feed-forward compressor built from a follower and a gain curve */
+  { const i = G(), o = G(), vca = G(1), det = follower(i, 28, 4), sh = WS(ZERO, false);
+    det.out.connect(sh); sh.connect(vca.gain); chain(i, vca, o); U.comp = { in: i, out: o };
+    APPLY.comp = () => { const a = S['comp.amt'], T = expo(.22, .02, a) * 4, r = 1 / lerp(2, 6, a) - 1;
+      sh.curve = mk(x => { const e = Math.max(0, x); return e <= T ? 0 : Math.pow(e / T, r) - 1; });
+      P(o.gain, dB(lerp(0, 6, a) + lerp(-6, 12, S['comp.level']))); }; }
+
+  /* SWAY: tremolo. Harmonic mode swings lows against highs. */
+  { const i = G(), o = G(), lo = BQ('lowpass', 850, -6.02), hi = BQ('highpass', 850, -6.02), inv = G(-1), gl = G(1), gh = G(1), lfo = ctx.createOscillator(), dl = G(0), dh = G(0);
+    lfo.connect(dl); lfo.connect(dh); dl.connect(gl.gain); dh.connect(gh.gain); lfo.start();
+    chain(i, lo, gl, o); chain(i, hi, inv, gh, o); U.trem = { in: i, out: o };
+    APPLY.trem = () => { const d = S['trem.depth'] * (S['trem.harm'] ? 1 : .9);
+      P(lfo.frequency, expo(.6, 9, S['trem.speed'])); P(gl.gain, 1 - d / 2); P(gh.gain, 1 - d / 2); P(dl.gain, d / 2); P(dh.gain, S['trem.harm'] ? -d / 2 : d / 2); }; }
+
+  /* SPRING */
+  { const i = G(), o = G(), send = BQ('highpass', 180, -3), cv = ctx.createConvolver(), tone = BQ('lowpass', 4000, -3), wet = G(0);
+    cv.normalize = false; i.connect(o); chain(i, send, cv, tone, wet, o); U.spring = { in: i, out: o };
+    let cur = -1; const regen = later(() => { const d = lerp(1, 3.4, S['spring.decay']); if (Math.abs(d - cur) < .04) return; cur = d; const x = springIR(ctx.sampleRate, d), b = ctx.createBuffer(1, x.length, ctx.sampleRate); b.copyToChannel(x, 0); cv.buffer = b; }, 220);
+    APPLY.spring = () => { P(wet.gain, Math.pow(S['spring.mix'], 1.4) * .53); P(tone.frequency, expo(1600, 6000, S['spring.tone'])); regen(); }; }
+
+  /* ECHO: clean delay, optional ping-pong */
+  { const i = G(), o = G(), dL = ctx.createDelay(2.5), dR = ctx.createDelay(2.5), lpL = BQ('lowpass', 6000, -3), lpR = BQ('lowpass', 6000, -3);
+    const inL = G(1), inR = G(1), fLL = G(0), fRR = G(0), fLR = G(0), fRL = G(0), mg = ctx.createChannelMerger(2), wet = G(0);
+    i.connect(o); i.connect(inL); i.connect(inR); chain(inL, dL, lpL); chain(inR, dR, lpR);
+    lpL.connect(fLL); fLL.connect(dL); lpR.connect(fRR); fRR.connect(dR); lpL.connect(fLR); fLR.connect(dR); lpR.connect(fRL); fRL.connect(dL);
+    lpL.connect(mg, 0, 0); lpR.connect(mg, 0, 1); chain(mg, wet, o); U.echo = { in: i, out: o };
+    APPLY.echo = () => { const t = expo(.06, 1.2, S['echo.time']), f = S['echo.fb'] * .88, ping = S['echo.ping'], tf = expo(1200, 12000, S['echo.tone']);
+      P(dL.delayTime, t); P(dR.delayTime, t); P(lpL.frequency, tf); P(lpR.frequency, tf);
+      P(inR.gain, ping ? 0 : 1); P(fLL.gain, ping ? 0 : f); P(fRR.gain, ping ? 0 : f); P(fLR.gain, ping ? f : 0); P(fRL.gain, ping ? f : 0);
+      P(wet.gain, S['echo.mix'] * (ping ? 1.25 : .9)); }; }
+
+  /* ROOM: plate or hall */
+  { const i = G(), o = G(), pd = ctx.createDelay(.2), cv = ctx.createConvolver(), wet = G(0);
+    cv.normalize = false; i.connect(o); chain(i, pd, cv, wet, o); U.room = { in: i, out: o };
+    let cur = ''; const regen = later(() => { const d = lerp(.6, 4.5, S['room.decay']), hall = !!S['room.hall'], harm = !!S['room.harm'], key = d.toFixed(2) + hall + harm; if (key === cur) return; cur = key;
+      const RI = harm ? roomIRHarm : roomIR; const L = RI(ctx.sampleRate, d, hall, 11), Rr = RI(ctx.sampleRate, d, hall, 23), b = ctx.createBuffer(2, L.length, ctx.sampleRate); b.copyToChannel(L, 0); b.copyToChannel(Rr, 1); cv.buffer = b; }, 220);
+    APPLY.room = () => { P(pd.delayTime, S['room.hall'] ? .028 : .006); P(wet.gain, Math.pow(S['room.mix'], 1.4) * (S['room.hall'] ? .88 : 1.2)); regen(); }; }
+
+  /* master */
+  const master = G(), mute = G(1);
+  const lim = WS(mk(x => { const a = Math.abs(x); return a < .7 ? x : Math.sign(x) * (.7 + .3 * Math.tanh((a - .7) / .3)); }), false);
+  chain(master, mute, lim); R.out = lim;
+  R.outAn = ctx.createAnalyser(); R.outAn.fftSize = 2048; lim.connect(R.outAn);
+  APPLY.out = () => P(master.gain, dB(lerp(-24, 12, S['out.master'])));
+
+  function doRewire() {
+    gate.disconnect(); ampIn.disconnect(); ampLevel.disconnect();
+    for (const k in U) U[k].out.disconnect();
+    for (const id of AMP_IDS) { A[id].trim.disconnect(); A[id].cabOut.disconnect(); A[id].out.disconnect(); }
+    let n = gate;
+    for (const k of PRE_ORDER) if (S[k + '.on']) { n.connect(U[k].in); n = U[k].out; }
+    n.connect(ampIn);
+    const sel = S['amp.sel'], ids = sel === 'trio' ? TRIO_IDS : [sel];
+    for (const id of ids) { const a = A[id]; ampIn.connect(a.in);
+      if (R.ir) { a.trim.connect(a.out); a.out.connect(irConv); }
+      else { a.trim.connect(a.cabIn); a.cabOut.connect(a.out); a.out.connect(ampSum); } }
+    n = ampLevel;
+    for (const k of POST_ORDER) if (S[k + '.on']) { n.connect(U[k].in); n = U[k].out; }
+    n.connect(master);
+    ampOutGains();
+  }
+  let rwT = 0;
+  R.rewire = () => {
+    if (snap || ctx.state !== 'running') { doRewire(); return; }
+    mute.gain.setTargetAtTime(0, ctx.currentTime, .004); clearTimeout(rwT);
+    rwT = setTimeout(() => { doRewire(); mute.gain.setTargetAtTime(R.muted ? 0 : 1, ctx.currentTime, .012); }, 28);
+  };
+  R.set = key => { const u = key.split('.')[0]; if (APPLY[u]) APPLY[u](); if (key.endsWith('.on') || key === 'amp.sel') R.rewire(); };
+  R.applyAll = () => { snap = true; for (const k in APPLY) APPLY[k](); doRewire(); snap = false; };
+  R.setMuted = m => { R.muted = m; mute.gain.setTargetAtTime(m ? 0 : 1, ctx.currentTime, .01); };
+  R.setOversample = m => { for (const w of R.shapers) w.oversample = m; };
+  R.setIR = buf => { R.ir = buf || null; if (buf) irConv.buffer = buf; R.rewire(); };
+  return R;
+}
+
+/* ================================================================ controls schema */
+const f10 = v => (v * 10).toFixed(1);
+const fdb = (a, b) => v => { const d = lerp(a, b, v); return (d > 0 ? '+' : '') + d.toFixed(1) + ' dB'; };
+const k = (key, label, def, fmt) => ({ key, label, def, fmt });
+const sw = (key, off, on, def) => ({ key, off, on, def });
+const PEDALS = [
+  { id: 'lift', name: 'LIFT', he: 'בוסט נקי בתחילת השרשרת', ctl: [k('lift.level', 'LEVEL', .35, v => '+' + (v * 20).toFixed(1) + ' dB')], sws: [sw('lift.grit', 'CLEAN', 'GRIT', false)] },
+  { id: 'sweep', name: 'SWEEP', he: 'פילטר שנפתח לפי חוזק הפריטה', ctl: [k('sweep.sens', 'SENS', .55), k('sweep.peak', 'PEAK', .5)], sws: [sw('sweep.down', 'UP', 'DOWN', false), sw('sweep.fast', 'SLOW', 'FAST', true), sw('sweep.hi', 'LO', 'HI', false)] },
+  { id: 'amber', name: 'AMBER', he: 'אוברדרייב שקוף, גיין בינוני', ctl: [k('amber.gain', 'GAIN', .35), k('amber.treble', 'TREBLE', .5), k('amber.level', 'LEVEL', .55)], sws: [] },
+  { id: 'duo', name: 'DUO', he: 'שני אופי דרייב: מידים דחוסים או צליל פתוח', ctl: [k('duo.gain', 'GAIN', .3), k('duo.tone', 'TONE', .5), k('duo.level', 'LEVEL', .55)], sws: [sw('duo.open', 'MID', 'OPEN', false)] },
+  { id: 'slap', name: 'SLAP', he: 'דיליי אנלוגי קצר לפני המגבר', ctl: [k('slap.time', 'TIME', .25, v => Math.round(lerp(40, 450, v)) + ' ms'), k('slap.fb', 'REPEATS', .2), k('slap.blend', 'BLEND', .3)], sws: [] }
+];
+const POSTS = [
+  { id: 'comp', name: 'SQUEEZE', he: 'קומפרסור שמיישר את הדינמיקה', ctl: [k('comp.amt', 'SQUEEZE', .35), k('comp.level', 'LEVEL', 1 / 3, fdb(-6, 12))], sws: [] },
+  { id: 'trem', name: 'SWAY', he: 'טרמולו. במצב הרמוני הבס והגבוהים מתנדנדים זה מול זה', ctl: [k('trem.speed', 'SPEED', .45, v => expo(.6, 9, v).toFixed(1) + ' Hz'), k('trem.depth', 'DEPTH', .6)], sws: [sw('trem.harm', 'AMP', 'HARMONIC', true)] },
+  { id: 'spring', name: 'SPRING', he: 'ספרינג ריברב בסגנון שנות השישים', ctl: [k('spring.mix', 'MIX', .3), k('spring.tone', 'TONE', .55), k('spring.decay', 'DECAY', .5)], sws: [] },
+  { id: 'echo', name: 'ECHO', he: 'דיליי נקי, אפשר פינג פונג בסטריאו', ctl: [k('echo.time', 'TIME', .58, v => Math.round(expo(60, 1200, v)) + ' ms'), k('echo.fb', 'REPEATS', .3), k('echo.tone', 'TONE', .6), k('echo.mix', 'MIX', .25)], sws: [sw('echo.ping', 'MONO', 'PING', false)] },
+  { id: 'room', name: 'ROOM', he: 'ריברב אולפני: פלייט או הול', ctl: [k('room.mix', 'MIX', .25), k('room.decay', 'DECAY', .4, v => lerp(.6, 4.5, v).toFixed(1) + ' s')], sws: [sw('room.hall', 'PLATE', 'HALL', false), sw('room.harm', 'NOISE', 'HARM', false)] }
+];
+const AMPS = {
+  glass: { name: 'GLASS', spec: '40 W / 1x15', he: 'קומבו קטן עם רמקול גדול. קלין מנצנץ עם מידים חפורים, שנשבר ברכות כשפותחים את הווליום.',
+    ctl: [k('glass.vol', 'VOLUME', .45), k('glass.bass', 'BASS', .45), k('glass.treble', 'TREBLE', .55)], sws: [sw('glass.bright', 'NORMAL', 'BRIGHT', true)] },
+  head: { name: 'HEADROOM', spec: '100 W / 2x12', he: 'מגבר גדול עם הדרום ענק. קלין מלא ורחב שנשאר נקי גם כשמנגנים חזק.',
+    ctl: [k('head.gain', 'GAIN', .45), k('head.bass', 'BASS', .5), k('head.mid', 'MIDDLE', .5), k('head.treble', 'TREBLE', .55), k('head.master', 'MASTER', .5)], sws: [sw('head.bright', 'NORMAL', 'BRIGHT', false), sw('head.deep', 'FLAT', 'DEEP', true), sw('head.boost', 'NORMAL', 'BOOST', false)] },
+  edge: { name: 'EDGE', spec: '50 W / 2x12', he: 'קלין שמן שעובר לקצה שבירה לפי חוזק הפריטה. הכי רגיש לדינמיקה מבין השלושה.',
+    ctl: [k('edge.gain', 'GAIN', .5), k('edge.bass', 'BASS', .45), k('edge.mid', 'MIDDLE', .55), k('edge.treble', 'TREBLE', .55), k('edge.pres', 'PRESENCE', .5), k('edge.master', 'MASTER', .5)], sws: [sw('edge.bright', 'NORMAL', 'BRIGHT', false), sw('edge.thick', 'OPEN', 'THICK', false)] },
+  stack: { name: 'STACK', spec: '100 W / 4x12', he: 'סטאק בריטי עם גיין גבוה. מקראנץ׳ פתוח של רוק קלאסי ועד דיסטורשן רווי לריפים כבדים ולסולואים.',
+    ctl: [k('stack.gain', 'GAIN', .5), k('stack.bass', 'BASS', .5), k('stack.mid', 'MIDDLE', .55), k('stack.treble', 'TREBLE', .55), k('stack.pres', 'PRESENCE', .5), k('stack.master', 'MASTER', .5)], sws: [sw('stack.lead', 'CRUNCH', 'LEAD', false), sw('stack.tight', 'OPEN', 'TIGHT', false)] },
+  trio: { name: 'TRIO', spec: '3 AMPS IN PARALLEL', he: 'שלושת המגברים מנגנים יחד, כל אחד עם הכיוון שלו מהלשונית שלו. כאן מאזנים ביניהם כמו במיקסר.',
+    ctl: [k('trio.glass', 'GLASS', .7), k('trio.head', 'HEADROOM', .7), k('trio.edge', 'EDGE', .5)], sws: [] }
+};
+const UTIL = [k('in.gain', 'INPUT', 1 / 3, fdb(-12, 24)), k('in.gate', 'GATE', 0, v => v < .01 ? 'OFF' : f10(v)), k('out.master', 'OUTPUT', .75, fdb(-24, 12))];
+const AMP_LEVEL = k('amp.level', 'LEVEL', .6, fdb(-18, 12));
+
+const DEFAULTS = { 'amp.sel': 'glass', 'cab.pos': .35, 'cab.dist': .2 };
+for (const m of [...PEDALS, ...POSTS]) { DEFAULTS[m.id + '.on'] = false; for (const c of [...m.ctl, ...m.sws]) DEFAULTS[c.key] = c.def; }
+for (const id in AMPS) for (const c of [...AMPS[id].ctl, ...AMPS[id].sws]) DEFAULTS[c.key] = c.def;
+for (const c of [...UTIL, AMP_LEVEL]) DEFAULTS[c.key] = c.def;
+DEFAULTS['spring.on'] = true;
+// INPUT and OUTPUT belong to the guitar and the room, never to a sound. Factory presets leave the GATE alone too; your own sounds bring theirs back.
+const KEEP = ['in.gain', 'out.master'], QUIET = ['in.gain', 'in.gate', 'out.master'];
+// A fresh board: bank A runs from clean to heavy, bank B holds the sounds that answer to how hard you pick.
+const BOARD_DEFAULT = ['Glass Clean', 'Trio Wide', 'Edge Rhythm', 'Slow Burn Lead', 'Stack Crunch', 'Wall of Rhythm', 'Hot Rod Lead', 'Drift',
+  'Edge of Breakup', 'Glass Breakup', 'Lift Push', 'Amber Touch', 'Open Drive', 'Tremolo Clean', 'Sweep Funk', 'Slap Shuffle'];
+
+const PRESETS = [
+  { name: 'Glass Clean', s: { 'amp.sel': 'glass', 'comp.on': true, 'comp.amt': .35, 'spring.mix': .32 } },
+  { name: 'Slow Burn Lead', s: { 'amp.sel': 'head', 'head.gain': .6, 'head.master': .6, 'head.mid': .62, 'head.boost': true, 'amber.on': true, 'amber.gain': .4, 'duo.on': true, 'duo.gain': .35, 'duo.tone': .55, 'spring.mix': .3, 'echo.on': true, 'echo.time': .62, 'echo.fb': .3, 'echo.mix': .22, 'cab.pos': .45, 'amp.level': .33 } },
+  { name: 'Edge Rhythm', s: { 'amp.sel': 'edge', 'edge.gain': .68, 'edge.master': .55, 'edge.thick': true, 'spring.mix': .22 } },
+  { name: 'Trio Wide', s: { 'amp.sel': 'trio', 'comp.on': true, 'comp.amt': .3, 'spring.mix': .18, 'room.on': true, 'room.mix': .25 } },
+  { name: 'Sweep Funk', s: { 'amp.sel': 'glass', 'glass.vol': .4, 'sweep.on': true, 'sweep.sens': .6, 'sweep.peak': .55, 'comp.on': true, 'comp.amt': .5, 'spring.on': false } },
+  { name: 'Slap Shuffle', s: { 'amp.sel': 'edge', 'edge.gain': .6, 'slap.on': true, 'slap.time': .2, 'slap.fb': .12, 'slap.blend': .4, 'spring.mix': .25 } },
+  { name: 'Drift', s: { 'amp.sel': 'head', 'trem.on': true, 'trem.speed': .42, 'trem.depth': .7, 'echo.on': true, 'echo.ping': true, 'echo.time': .62, 'echo.fb': .45, 'echo.mix': .3, 'room.on': true, 'room.hall': true, 'room.mix': .3, 'room.decay': .6, 'spring.on': false, 'amp.level': .7 } },
+  { name: 'Stack Crunch', s: { 'amp.sel': 'stack', 'stack.gain': .45, 'stack.mid': .6, 'stack.treble': .58, 'stack.pres': .55, 'spring.on': false, 'room.on': true, 'room.mix': .14, 'room.decay': .15 } },
+  { name: 'Hot Rod Lead', s: { 'amp.sel': 'stack', 'stack.lead': true, 'stack.gain': .55, 'stack.mid': .68, 'stack.treble': .5, 'stack.pres': .45, 'cab.pos': .45, 'spring.on': false, 'echo.on': true, 'echo.time': .5, 'echo.fb': .25, 'echo.mix': .16, 'room.on': true, 'room.mix': .16, 'room.decay': .3 } },
+  { name: 'Wall of Rhythm', s: { 'amp.sel': 'stack', 'stack.lead': true, 'stack.tight': true, 'stack.gain': .7, 'stack.bass': .58, 'stack.mid': .48, 'stack.treble': .56, 'stack.pres': .55, 'spring.on': false } },
+  // built around touch: clean when picked softly, breaking up as you dig in
+  { name: 'Edge of Breakup', s: { 'amp.sel': 'edge', 'edge.master': .55, 'edge.mid': .58, 'spring.mix': .2, 'amp.level': .63 } },
+  { name: 'Glass Breakup', s: { 'amp.sel': 'glass', 'glass.vol': .8, 'glass.bass': .42, 'glass.treble': .5, 'spring.mix': .25, 'amp.level': .55 } },
+  { name: 'Lift Push', s: { 'amp.sel': 'head', 'head.gain': .45, 'head.mid': .55, 'spring.mix': .2, 'lift.on': true, 'lift.level': .45, 'lift.grit': true, 'amp.level': .47 } },
+  { name: 'Amber Touch', s: { 'amp.sel': 'glass', 'amber.on': true, 'amber.gain': .3, 'spring.mix': .28 } },
+  { name: 'Open Drive', s: { 'amp.sel': 'head', 'duo.on': true, 'duo.open': true, 'duo.gain': .42, 'duo.tone': .55, 'spring.mix': .2 } },
+  { name: 'Tremolo Clean', s: { 'amp.sel': 'glass', 'glass.vol': .45, 'glass.bass': .4, 'glass.treble': .5, 'trem.on': true, 'trem.speed': .45, 'trem.depth': .8, 'spring.on': false, 'amp.level': .6 } }
+];
+
+window.KAHOL = { buildRig, makeDemo, springIR, roomIR, DEFAULTS, PRESETS, VOX };
+if (!document.getElementById('power')) return;
+
+/* ================================================================ app state */
+const $ = id => document.getElementById(id);
+const store = { get(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } }, set(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} } };
+const S = { ...DEFAULTS };
+const App = { ctx: null, rig: null, running: false, source: 'demo', channel: 'both', deviceId: '', hq: false, demoBuf: null, fileBuf: null, fileName: '', player: null, stream: null, liveNodes: [], preset: PRESETS[0].name, slot: 0, bank: 0, guitar: 0, user: store.get('kahol.user.v1') || [], board: store.get('kahol.board.v1') || [], guitars: store.get('kahol.guitars.v1') || [] };
+const REF = {};
+const reg = (key, fn) => (REF[key] || (REF[key] = [])).push(fn);
+const refresh = key => (REF[key] || []).forEach(fn => fn());
+let saveT = 0;
+const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => store.set('kahol.state.v1', { S, preset: App.preset, slot: App.slot, bank: App.bank, guitar: App.guitar }), 400); };
+function set(key, val) {
+  if (S[key] === val) return;
+  S[key] = val; refresh(key);
+  if (App.rig) App.rig.set(key);
+  if (!QUIET.includes(key) && (App.preset || App.slot >= 0)) { App.preset = ''; App.slot = -1; syncPresetSel(); }
+  persist();
+}
+function loadState(obj, presetName, slot = -1) {
+  const keep = {}; for (const key of KEEP) keep[key] = S[key];
+  if (!('in.gate' in obj)) keep['in.gate'] = S['in.gate'];
+  Object.assign(S, DEFAULTS, obj, keep);
+  for (const key in REF) refresh(key);
+  if (App.rig) { const r = App.rig; if (App.ctx.state === 'running') { r.setMuted(true); setTimeout(() => { r.applyAll(); r.setMuted(tunerMuted()); }, 30); } else r.applyAll(); }
+  App.preset = presetName || ''; App.slot = slot; syncPresetSel(); persist();
+}
+const say = t => { $('msg').textContent = t || ''; };
+
+/* ================================================================ UI builders */
+const SVGT = new Set(['svg', 'circle', 'line', 'path', 'g', 'rect', 'text']);
+function h(tag, attrs, ...kids) {
+  const e = SVGT.has(tag) ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
+  for (const key in attrs || {}) { const v = attrs[key]; if (v == null || v === false) continue; if (key === 'text') e.textContent = v; else if (key.startsWith('on')) e.addEventListener(key.slice(2), v); else e.setAttribute(key, v === true ? '' : v); }
+  for (const c of kids.flat()) if (c != null) e.append(c);
+  return e;
+}
+const pt = (cx, cy, r, deg) => { const a = deg * Math.PI / 180; return [cx + r * Math.sin(a), cy - r * Math.cos(a)]; };
+function arcPath(cx, cy, r, a0, a1) {
+  if (a1 - a0 < .5) return '';
+  const [x0, y0] = pt(cx, cy, r, a0), [x1, y1] = pt(cx, cy, r, a1);
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+function knob(c, scope) {
+  const el = h('div', { class: 'knob', role: 'slider', tabindex: 0, id: 'k-' + c.key.replace('.', '-') + (scope ? '-' + scope : ''), 'aria-label': (scope ? scope + ' ' : '') + c.label, 'aria-valuemin': 0, 'aria-valuemax': 10 });
+  const svg = h('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true' });
+  const arc = h('path', { class: 'k-arc' }), ptr = h('line', { class: 'k-ptr', x1: 32, y1: 22, x2: 32, y2: 16.5 }), val = h('output', { class: 'k-val' });
+  svg.append(h('path', { class: 'k-track', d: arcPath(32, 32, 28, -135, 135) }), arc, h('circle', { class: 'k-cap', cx: 32, cy: 32, r: 20 }), ptr);
+  el.append(svg, h('span', { class: 'k-label', text: c.label }), val);
+  const fmt = c.fmt || f10;
+  reg(c.key, () => { const v = S[c.key], ang = -135 + 270 * v, t = fmt(v);
+    ptr.setAttribute('transform', `rotate(${ang.toFixed(1)} 32 32)`); arc.setAttribute('d', arcPath(32, 32, 28, -135, ang));
+    val.textContent = t; el.setAttribute('aria-valuenow', (v * 10).toFixed(1)); el.setAttribute('aria-valuetext', t); });
+  const bump = d => set(c.key, clamp(S[c.key] + d, 0, 1));
+  el.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    el.setPointerCapture(e.pointerId); el.classList.add('drag'); el.focus(); e.preventDefault();
+    let y = e.clientY;
+    const mv = ev => { const dy = y - ev.clientY; y = ev.clientY; bump(dy / (ev.shiftKey ? 700 : 170)); };
+    const up = () => { el.removeEventListener('pointermove', mv); el.classList.remove('drag'); };
+    el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up, { once: true }); el.addEventListener('pointercancel', up, { once: true });
+  });
+  el.addEventListener('dblclick', () => set(c.key, c.def));
+  el.addEventListener('wheel', e => { if (document.activeElement !== el) return; e.preventDefault(); bump(-Math.sign(e.deltaY) * .02); }, { passive: false });
+  el.addEventListener('keydown', e => {
+    const d = { ArrowUp: .02, ArrowRight: .02, ArrowDown: -.02, ArrowLeft: -.02, PageUp: .1, PageDown: -.1 }[e.key];
+    if (d) { bump(d); e.preventDefault(); } else if (e.key === 'Home') { set(c.key, 0); e.preventDefault(); } else if (e.key === 'End') { set(c.key, 1); e.preventDefault(); }
+  });
+  return el;
+}
+function toggle(c, scope) {
+  const a = h('span', { text: c.off }), b = h('span', { text: c.on });
+  const el = h('button', { class: 'sw', type: 'button', role: 'switch', id: 's-' + c.key.replace('.', '-'), 'aria-label': (scope ? scope + ' ' : '') + c.off + ' or ' + c.on, onclick: () => set(c.key, !S[c.key]) }, a, b);
+  reg(c.key, () => { const on = !!S[c.key]; a.classList.toggle('act', !on); b.classList.toggle('act', on); el.setAttribute('aria-checked', on); });
+  return el;
+}
+function module(m) {
+  const onKey = m.id + '.on';
+  const stomp = h('button', { class: 'stomp', type: 'button', id: 'on-' + m.id, 'aria-label': m.name + ' on or off', onclick: () => set(onKey, !S[onKey]) }, h('i'));
+  const el = h('article', { class: 'mod' },
+    h('div', { class: 'mod-head' }, h('h3', { class: 'mod-name', text: m.name }), stomp),
+    h('p', { class: 'mod-he', lang: 'he', text: m.he }),
+    h('div', { class: 'knobs' }, m.ctl.map(c => knob(c, m.name))),
+    m.sws.length ? h('div', { class: 'sws' }, m.sws.map(c => toggle(c, m.name))) : null);
+  // a click on the card's empty part opens its full panel
+  el.addEventListener('click', e => { if (!e.target.closest('.knobs, .sws, .stomp, button, input, label, a')) openModPanel(m); });
+  reg(onKey, () => { el.classList.toggle('is-on', !!S[onKey]); stomp.setAttribute('aria-pressed', !!S[onKey]); });
+  return el;
+}
+
+/* effect panel: the full controls of one effect over a blurred background */
+const modPanel = h('div', { class: 'mod-panel', hidden: true, onclick: e => { if (e.target === modPanel) closeModPanel(); } });
+const modCache = {};
+let modPanelOpen = null;
+function openModPanel(m) {
+  if (!modCache[m.id]) {
+    const box = h('article', { class: 'mod mod-big' },
+      h('div', { class: 'mod-head' }, h('h3', { class: 'mod-name', text: m.name }), h('button', { class: 'mod-x', type: 'button', text: 'Close', onclick: closeModPanel })),
+      h('p', { class: 'mod-he', lang: 'he', text: m.he }),
+      h('div', { class: 'knobs' }, m.ctl.map(c => knob(c, m.name))),
+      m.sws.length ? h('div', { class: 'sws' }, m.sws.map(c => toggle(c, m.name))) : null);
+    modCache[m.id] = box; modPanel.append(box);
+  }
+  for (const id in modCache) modCache[id].hidden = id !== m.id;
+  modPanelOpen = m.id; modPanel.hidden = false;
+}
+function closeModPanel() { modPanel.hidden = true; modPanelOpen = null; }
+document.body.append(modPanel);
+document.addEventListener('keydown', e => { if (e.code === 'Escape' && modPanelOpen) closeModPanel(); });
+
+$('preMods').append(...PEDALS.map(module));
+$('postMods').append(...POSTS.map(module));
+$('utilKnobs').append(...UTIL.map(c => knob(c)));
+
+/* amp tabs and panel */
+const ampPanels = {};
+for (const id in AMPS) {
+  const a = AMPS[id];
+  const tab = h('button', { type: 'button', role: 'tab', id: 'tab-' + id, 'aria-controls': 'ampPanel', onclick: () => set('amp.sel', id) }, h('b', { text: a.name }), h('small', { text: a.spec }));
+  $('ampTabs').append(tab);
+  const body = h('div', { class: 'tile tile-' + id + ' is-on', hidden: true },
+    h('div', { class: 'amp-id' }, h('div', {}, h('h3', { text: a.name }), h('p', { class: 'spec', text: a.spec })), h('p', { lang: 'he', text: a.he })),
+    h('div', { class: 'faceplate' }, h('div', { class: 'fp-main' }, a.ctl.map(c => knob(c, a.name)), a.sws.length ? h('span', { class: 'sep' }) : null, a.sws.length ? h('div', { class: 'fp-sws' }, a.sws.map(c => toggle(c, a.name))) : null), h('div', { class: 'fp-level' }, knob(AMP_LEVEL, a.name))));
+  ampPanels[id] = { tab, body }; $('ampPanel').append(body);
+}
+reg('amp.sel', () => {
+  for (const id in ampPanels) { const on = S['amp.sel'] === id; ampPanels[id].tab.setAttribute('aria-selected', on); ampPanels[id].body.hidden = !on; }
+  $('cabName').textContent = S['amp.sel'] === 'trio' ? '3 MATCHED' : VOX[S['amp.sel']].label;
+});
+
+/* cab pad: side view of a speaker, microphone dragged in front of it */
+(() => {
+  const pad = $('cabPad'), X0 = 86, X1 = 238, YC = 75, YE = 20;
+  pad.append(
+    h('rect', { class: 'ln', x: 14, y: 55, width: 22, height: 40 }),
+    h('path', { class: 'ln', d: 'M36 60 L70 15 L74 15 L74 135 L70 135 L36 90' }),
+    h('path', { class: 'ln', d: 'M36 60 Q50 75 36 90' }),
+    h('line', { class: 'thin', x1: 78, y1: 12, x2: 78, y2: 138, 'stroke-dasharray': '2 2' }),
+    h('line', { class: 'axis', x1: 6, y1: YC, x2: 254, y2: YC }));
+  const dimH = h('path', { class: 'dim' }), dimV = h('path', { class: 'dim' }), tH = h('text', { 'text-anchor': 'middle' }), tV = h('text', {});
+  const mic = h('g', {}, h('rect', { class: 'mic', x: 0, y: -6, width: 26, height: 12, rx: 6 }), h('line', { class: 'dim', x1: 26, y1: 0, x2: 40, y2: 0 }));
+  pad.append(dimH, dimV, tH, tV, mic);
+  const draw = () => {
+    const x = lerp(X0, X1 - 40, S['cab.dist']), y = lerp(YC, YE, S['cab.pos']), cm = Math.round(lerp(1, 30, S['cab.dist'])), pc = Math.round(S['cab.pos'] * 100);
+    mic.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+    dimH.setAttribute('d', `M78 ${142}L${x} ${142}M78 138V146M${x} 138V146`); tH.setAttribute('x', (78 + x) / 2); tH.setAttribute('y', 137); tH.textContent = cm + ' cm';
+    dimV.setAttribute('d', `M${x + 48} ${YC}L${x + 48} ${y}M${x + 44} ${YC}H${x + 52}M${x + 44} ${y}H${x + 52}`); tV.setAttribute('x', x + 54); tV.setAttribute('y', (YC + y) / 2 + 3); tV.textContent = pc + ' %';
+    $('cabPos').textContent = pc + ' %'; $('cabDist').textContent = cm + ' cm';
+    pad.setAttribute('aria-valuetext', `position ${pc} percent, distance ${cm} centimetres`);
+  };
+  reg('cab.pos', draw); reg('cab.dist', draw);
+  const at = e => { const r = pad.getBoundingClientRect(), sx = (e.clientX - r.left) / r.width * 260, sy = (e.clientY - r.top) / r.height * 150;
+    set('cab.dist', clamp((sx - 13 - X0) / (X1 - 40 - X0), 0, 1)); set('cab.pos', clamp((YC - sy) / (YC - YE), 0, 1)); };
+  pad.addEventListener('pointerdown', e => { pad.setPointerCapture(e.pointerId); at(e); const mv = ev => at(ev), up = () => pad.removeEventListener('pointermove', mv); pad.addEventListener('pointermove', mv); pad.addEventListener('pointerup', up, { once: true }); pad.addEventListener('pointercancel', up, { once: true }); e.preventDefault(); pad.focus(); });
+  pad.addEventListener('keydown', e => { const m = { ArrowUp: ['cab.pos', .05], ArrowDown: ['cab.pos', -.05], ArrowRight: ['cab.dist', .05], ArrowLeft: ['cab.dist', -.05] }[e.key]; if (m) { set(m[0], clamp(S[m[0]] + m[1], 0, 1)); e.preventDefault(); } });
+})();
+
+/* ================================================================ presets */
+const allPresets = () => [...PRESETS, ...App.user.map(p => ({ ...p, user: true }))];
+function syncPresetSel() {
+  const sel = $('presetSel'); sel.textContent = '';
+  if (!App.preset) sel.append(h('option', { value: '', text: 'Custom (edited)' }));
+  const g1 = h('optgroup', { label: 'Factory' }), g2 = h('optgroup', { label: 'Yours' });
+  for (const p of PRESETS) g1.append(h('option', { value: p.name, text: p.name }));
+  for (const p of App.user) g2.append(h('option', { value: p.name, text: p.name }));
+  sel.append(g1); if (App.user.length) sel.append(g2);
+  sel.value = App.preset || '';
+  $('delBtn').hidden = !App.user.some(p => p.name === App.preset);
+  syncBoard();
+}
+$('presetSel').addEventListener('change', e => { const p = allPresets().find(x => x.name === e.target.value); if (p) loadState(p.s, p.name); });
+$('saveBtn').addEventListener('click', () => { $('saveRow').hidden = false; $('saveBtn').hidden = true; $('saveName').value = ''; $('saveName').focus(); });
+const closeSave = () => { $('saveRow').hidden = true; $('saveBtn').hidden = false; };
+$('saveCancel').addEventListener('click', closeSave);
+const doSave = () => {
+  const name = $('saveName').value.trim(); if (!name) { $('saveName').focus(); return; }
+  if (PRESETS.some(p => p.name === name)) { say('השם הזה שמור לפריסט מובנה. בחר שם אחר.'); return; }
+  const s = { ...S }; for (const key of KEEP) delete s[key];
+  App.user = App.user.filter(p => p.name !== name).concat({ name, s }); store.set('kahol.user.v1', App.user);
+  App.preset = name; syncPresetSel(); persist(); closeSave(); say('');
+};
+$('saveOk').addEventListener('click', doSave);
+$('saveName').addEventListener('keydown', e => { if (e.key === 'Enter') doSave(); if (e.key === 'Escape') closeSave(); });
+$('delBtn').addEventListener('click', () => { App.user = App.user.filter(p => p.name !== App.preset); store.set('kahol.user.v1', App.user); App.preset = ''; syncPresetSel(); persist(); });
+
+// Export and import your own sounds as one JSON file, so they can be shared.
+$('expBtn').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify({ kahol: 1, sounds: App.user }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'kahol-sounds.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$('impBtn').addEventListener('click', () => $('impFile').click());
+$('impFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    const list = data && Array.isArray(data.sounds) ? data.sounds : [];
+    let added = 0;
+    for (const p of list) {
+      if (!p || typeof p.name !== 'string' || !p.s || typeof p.s !== 'object') continue;
+      const name = p.name.trim().slice(0, 28);
+      if (!name || PRESETS.some(x => x.name === name)) continue;
+      const s = {};
+      for (const key of Object.keys(p.s)) if (key in DEFAULTS && !KEEP.includes(key)) s[key] = p.s[key];
+      App.user = App.user.filter(x => x.name !== name).concat({ name, s }); added++;
+    }
+    store.set('kahol.user.v1', App.user); syncPresetSel();
+    say(added ? 'יובאו ' + added + ' סאונדים' : 'לא נמצאו סאונדים בקובץ');
+  } catch (err) { say('הקובץ לא תקין'); }
+});
+
+/* ================================================================ board: two banks of eight sounds, on keys 1 to 8 */
+const LEGACY = ['Headroom Push', 'Crunch Cleanup'];
+App.board = Array.from({ length: 16 }, (_, i) => (App.board[i] && App.board[i].s && !LEGACY.includes(App.board[i].name)) ? App.board[i] : null);
+const slotIx = i => App.bank * 8 + i;
+const slotSound = i => App.board[slotIx(i)] || PRESETS.find(p => p.name === BOARD_DEFAULT[slotIx(i)]);
+const slotEls = [], bankEls = [];
+let armed = false;
+function syncBoard() {
+  slotEls.forEach((el, i) => { el.setAttribute('aria-pressed', App.slot === slotIx(i)); if (!el.flash) el.lastChild.textContent = slotSound(i).name; });
+  bankEls.forEach((el, i) => el.setAttribute('aria-pressed', App.bank === i));
+  $('board').classList.toggle('arm', armed);
+  $('storeBtn').setAttribute('aria-pressed', armed); $('storeBtn').textContent = armed ? 'בחר כפתור' : 'שמור לכפתור';
+}
+function setBank(b) { if (b === App.bank) return; App.bank = b; syncBoard(); persist(); }
+function loadSlot(i) {
+  const snd = slotSound(i);
+  loadState(snd.s, allPresets().some(p => p.name === snd.name) ? snd.name : '', slotIx(i));
+}
+function storeSlot(i) {
+  const s = { ...S }; for (const key of KEEP) delete s[key];
+  App.board[slotIx(i)] = { name: App.preset || 'Sound ' + 'AB'[App.bank] + (i + 1), s }; store.set('kahol.board.v1', App.board);
+  App.slot = slotIx(i); armed = false; persist();
+  const el = slotEls[i]; clearTimeout(el.flash); el.lastChild.textContent = 'נשמר';
+  el.flash = setTimeout(() => { el.flash = 0; syncBoard(); }, 900);
+  syncBoard();
+}
+['A', 'B'].forEach((name, i) => {
+  const el = h('button', { type: 'button', 'aria-pressed': 'false', 'aria-label': 'Bank ' + name, text: name, onclick: () => setBank(i) });
+  bankEls.push(el); $('bankSeg').append(el);
+});
+for (let i = 0; i < 8; i++) {
+  const el = h('button', { type: 'button', class: 'slot', 'aria-pressed': 'false', 'aria-keyshortcuts': String(i + 1) }, h('b', { text: String(i + 1) }), h('span', {}));
+  let hold = 0, held = false;
+  const cancel = () => { clearTimeout(hold); hold = 0; };
+  el.addEventListener('pointerdown', e => { if (e.button) return; held = false; cancel(); hold = setTimeout(() => { held = true; storeSlot(i); }, 650); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, cancel);
+  el.addEventListener('click', () => { if (held) { held = false; return; } armed ? storeSlot(i) : loadSlot(i); });
+  el.addEventListener('contextmenu', e => e.preventDefault());
+  slotEls.push(el); $('boardSlots').append(el);
+}
+$('storeBtn').addEventListener('click', () => { armed = !armed; syncBoard(); });
+
+/* ================================================================ guitars: each one keeps its own INPUT, and sounds never move it */
+App.guitars = Array.from({ length: 3 }, (_, i) => { const g = App.guitars[i] || {};
+  return { name: (typeof g.name === 'string' && g.name.trim().slice(0, 8)) || 'GTR ' + (i + 1), input: typeof g.input === 'number' ? clamp(g.input, 0, 1) : DEFAULTS['in.gain'] }; });
+const gtrEls = [], LTR = t => '⁨' + t + '⁩';
+let gtrT = 0, match = null;
+const saveGuitars = () => { clearTimeout(gtrT); gtrT = setTimeout(() => store.set('kahol.guitars.v1', App.guitars), 300); };
+function syncGuitars() { gtrEls.forEach((el, i) => { el.textContent = App.guitars[i].name; el.setAttribute('aria-pressed', App.guitar === i); }); }
+function setGuitar(i) {
+  if (i === App.guitar) return;
+  App.guitars[App.guitar].input = S['in.gain'];
+  App.guitar = i; set('in.gain', App.guitars[i].input);
+  saveGuitars(); syncGuitars(); persist();
+}
+reg('in.gain', () => { const g = App.guitars[App.guitar]; if (g && g.input !== S['in.gain']) { g.input = S['in.gain']; saveGuitars(); } });
+App.guitars.forEach((_, i) => { const el = h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => setGuitar(i) }); gtrEls.push(el); $('gtrSeg').append(el); });
+const gtrNaming = on => { $('gtrRow').hidden = !on; $('gtrRenBtn').hidden = on; if (on) { $('gtrName').value = App.guitars[App.guitar].name; $('gtrName').focus(); $('gtrName').select(); } };
+const gtrCommit = () => { const name = $('gtrName').value.trim().slice(0, 8); if (name) { App.guitars[App.guitar].name = name; saveGuitars(); syncGuitars(); } gtrNaming(false); };
+$('gtrRenBtn').addEventListener('click', () => gtrNaming(true));
+$('gtrOk').addEventListener('click', gtrCommit);
+$('gtrCancel').addEventListener('click', () => gtrNaming(false));
+$('gtrName').addEventListener('keydown', e => { if (e.key === 'Enter') gtrCommit(); else if (e.key === 'Escape') gtrNaming(false); });
+// Level matching: listen while the hardest playing comes in, then put that peak where the amps expect it.
+const MATCH_DB = -8, MATCH_SECONDS = 5;
+const matchSay = t => { $('matchRead').hidden = !t; $('matchRead').textContent = t || ''; };
+function matchTick(buf) {
+  let pk = 0; for (let i = 0; i < buf.length; i++) { const a = Math.abs(buf[i]); if (a > pk) pk = a; }
+  match.peak = Math.max(match.peak, pk / dB(lerp(-12, 24, S['in.gain'])));
+  const left = MATCH_SECONDS - (performance.now() - match.t0) / 1000, name = LTR(App.guitars[App.guitar].name);
+  if (left > 0) { matchSay(`נגן את ${name} הכי חזק שתנגן אי פעם. עוד ${Math.ceil(left)} שניות.`); return; }
+  const peak = match.peak; match = null; $('matchBtn').setAttribute('aria-pressed', 'false');
+  if (peak < .003) { matchSay('לא נקלט אות. בדוק את הכניסה ונסה שוב.'); return; }
+  const db = clamp(MATCH_DB - 20 * Math.log10(peak), -12, 24);
+  set('in.gain', (db + 12) / 36);
+  matchSay(`ה-INPUT של ${name} כוון ל-${LTR((db > 0 ? '+' : '') + db.toFixed(1) + ' dB')}.`);
+}
+$('matchBtn').addEventListener('click', () => {
+  if (match) { match = null; $('matchBtn').setAttribute('aria-pressed', 'false'); matchSay(''); return; }
+  if (!App.running) { matchSay('הפעל קודם את האודיו, ואז לחץ שוב.'); return; }
+  match = { t0: performance.now(), peak: 0 }; $('matchBtn').setAttribute('aria-pressed', 'true');
+});
+$('guideBtn').addEventListener('click', () => { const g = $('guide'); g.open = true; g.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); });
+
+/* ================================================================ keys */
+document.addEventListener('keydown', e => {
+  if (e.repeat || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  const m = /^(?:Digit|Numpad)([0-9])$/.exec(e.code), digit = m ? +m[1] : -1;
+  // banks: Shift with 1 or 2. Cmd or Ctrl with the same keys also works wherever the browser passes it on.
+  if ((e.shiftKey || e.metaKey || e.ctrlKey) && !e.altKey && (digit === 1 || digit === 2)) { e.preventDefault(); setBank(digit - 1); return; }
+  // Shift with a pedal's letter switches that pedal on or off.
+  if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const pedal = { KeyL: 'lift.on', KeyW: 'sweep.on', KeyA: 'amber.on', KeyD: 'duo.on', KeyP: 'slap.on' }[e.code];
+    if (pedal) { e.preventDefault(); set(pedal, !S[pedal]); }
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  if (e.key === 'Escape' && armed) { armed = false; syncBoard(); return; }
+  if (digit >= 1 && digit <= 8) { e.preventDefault(); armed ? storeSlot(digit - 1) : loadSlot(digit - 1); return; }
+  if (digit === 0) { e.preventDefault(); setGuitar((App.guitar + 1) % App.guitars.length); return; }
+  // amps by their first letter, read from the physical key so it also works with the keyboard set to Hebrew
+  const amp = { KeyG: 'glass', KeyH: 'head', KeyE: 'edge', KeyS: 'stack', KeyT: 'trio' }[e.code];
+  if (amp) { e.preventDefault(); set('amp.sel', amp); }
+  if (e.code === 'KeyU') { e.preventDefault(); $('tunerBtn').click(); }
+});
+
+/* ================================================================ audio engine control */
+const micBlocked = (() => { try { return !!document.featurePolicy && !document.featurePolicy.allowsFeature('microphone'); } catch (e) { return false; } })();
+const BLOCKED_TXT = 'בתצוגה הזו הדפדפן חוסם כניסת אודיו. כדי לנגן חי, פתח את הקובץ KAHOL.html בכרום במחשב. הריף לדוגמה וקובץ DI עובדים גם כאן.';
+const tunerMuted = () => !$('tuner').hidden && $('tMute').checked;
+
+function ensureCtx() {
+  if (App.ctx) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  App.ctx = new AC({ latencyHint: 'interactive' });
+  App.rig = buildRig(App.ctx, S);
+  App.rig.out.connect(App.ctx.destination);
+  App.rig.applyAll();
+  if (App.irRaw) decodeIR();
+}
+function stopSource() {
+  if (App.player) { try { App.player.stop(); } catch (e) {} App.player.disconnect(); App.player = null; }
+  for (const n of App.liveNodes) n.disconnect(); App.liveNodes = [];
+  if (App.stream) { App.stream.getTracks().forEach(t => t.stop()); App.stream = null; }
+}
+function play(buf) { const p = App.ctx.createBufferSource(); p.buffer = buf; p.loop = true; p.connect(App.rig.src); p.start(); App.player = p; }
+function osMode() { return App.source === 'live' ? (App.hq ? '2x' : 'none') : '4x'; }
+async function startSource() {
+  stopSource(); say('');
+  const { ctx, rig } = App;
+  rig.setOversample(osMode());
+  if (App.source === 'demo') {
+    if (!App.demoBuf) { const d = makeDemo(ctx.sampleRate), b = ctx.createBuffer(1, d.length, ctx.sampleRate); b.copyToChannel(d, 0); App.demoBuf = b; }
+    play(App.demoBuf);
+  } else if (App.source === 'file') {
+    if (!App.fileBuf) { say('בחר קודם קובץ אודיו של גיטרה נקייה.'); return false; }
+    play(App.fileBuf);
+  } else return startLive();
+  return true;
+}
+async function startLive() {
+  const md = navigator.mediaDevices;
+  if (micBlocked || !md || !md.getUserMedia) { say(BLOCKED_TXT); return false; }
+  try {
+    const c = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } };
+    if (App.deviceId) c.deviceId = { exact: App.deviceId };
+    App.stream = await md.getUserMedia({ audio: c });
+  } catch (e) {
+    say(e.name === 'NotFoundError' || e.name === 'OverconstrainedError' ? 'לא נמצאה כניסת אודיו. חבר כרטיס קול ונסה שוב.' : e.name === 'NotAllowedError' || e.name === 'SecurityError' ? 'אין גישה לכניסת האודיו. אשר גישה למיקרופון בדפדפן ונסה שוב. אם אתה צופה בתצוגה משובצת, פתח את הקובץ KAHOL.html בכרום.' : 'כניסת האודיו לא נפתחה: ' + e.message);
+    return false;
+  }
+  const src = App.ctx.createMediaStreamSource(App.stream), sp = App.ctx.createChannelSplitter(2);
+  src.connect(sp);
+  if (App.channel !== '2') sp.connect(App.rig.src, 0);
+  if (App.channel !== '1') sp.connect(App.rig.src, 1);
+  App.liveNodes = [src, sp];
+  fillDevices();
+  return true;
+}
+async function fillDevices() {
+  try {
+    const list = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput'), sel = $('devSel');
+    sel.textContent = ''; sel.append(h('option', { value: '', text: 'System default' }));
+    list.forEach((d, i) => { if (d.deviceId && d.deviceId !== 'default') sel.append(h('option', { value: d.deviceId, text: d.label || 'Input ' + (i + 1) })); });
+    sel.value = App.deviceId; if (sel.value !== App.deviceId) sel.value = '';
+  } catch (e) {}
+}
+async function start() {
+  try { ensureCtx(); await App.ctx.resume(); } catch (e) { say('הדפדפן לא הפעיל את האודיו. לחץ שוב על "הפעל".'); return; }
+  const ok = await startSource();
+  if (!ok) { App.ctx.suspend(); setRunning(false); return; }
+  setRunning(true);
+}
+function stop() { stopSource(); if (App.ctx) App.ctx.suspend(); setRunning(false); }
+function setRunning(on) {
+  App.running = on;
+  $('power').setAttribute('aria-pressed', on); $('powerTxt').textContent = on ? 'עצור' : 'הפעל';
+  $('tbStatus').textContent = on ? 'Running' : 'Standby'; $('tbStatus').classList.toggle('live', on);
+  syncInfo(); if (on) loop(); else drawIdle();
+}
+function syncInfo() {
+  $('tbSrc').textContent = { demo: 'Demo riff', file: App.fileName ? 'File: ' + App.fileName : 'DI file', live: 'Live input' }[App.source];
+  $('tbOs').textContent = osMode() === 'none' ? 'Off' : osMode();
+  if (!App.ctx) return;
+  const c = App.ctx; $('tbRate').textContent = (c.sampleRate / 1000).toFixed(1) + ' kHz';
+  let lat = (c.baseLatency || 0) + (c.outputLatency || 0);
+  if (App.stream) { try { lat += App.stream.getAudioTracks()[0].getSettings().latency || 0; } catch (e) {} }
+  if (App.source === 'live' && App.hq) lat += 2 * 128 / c.sampleRate;
+  $('tbLat').textContent = App.running ? (App.source === 'live' ? 'about ' + (lat * 1000).toFixed(1) + ' ms' : 'None for playback') : 'Stopped';
+}
+$('power').addEventListener('click', () => App.running ? stop() : start());
+document.addEventListener('keydown', e => { if (e.code === 'Space' && !/^(INPUT|SELECT|BUTTON|TEXTAREA|SUMMARY)$/.test(e.target.tagName) && e.target.getAttribute('role') !== 'slider') { e.preventDefault(); App.running ? stop() : start(); } });
+
+function setSource(s) {
+  App.source = s;
+  for (const b of $('srcSeg').children) b.setAttribute('aria-pressed', b.dataset.src === s);
+  $('livePanel').hidden = s !== 'live'; $('filePanel').hidden = s !== 'file';
+  say(s === 'live' && micBlocked ? BLOCKED_TXT : '');
+  syncInfo();
+  if (App.running) startSource().then(ok => { if (!ok) stop(); else syncInfo(); });
+}
+$('srcSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setSource(b.dataset.src); });
+$('devSel').addEventListener('change', e => { App.deviceId = e.target.value; if (App.running && App.source === 'live') startSource().then(syncInfo); });
+$('chSel').addEventListener('change', e => { App.channel = e.target.value; if (App.running && App.source === 'live') startSource().then(syncInfo); });
+$('hqSw').addEventListener('click', () => { App.hq = !App.hq; const [a, b] = $('hqSw').children; a.classList.toggle('act', !App.hq); b.classList.toggle('act', App.hq); $('hqSw').setAttribute('aria-checked', App.hq); if (App.rig) App.rig.setOversample(osMode()); syncInfo(); });
+$('fileIn').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { ensureCtx(); App.fileBuf = await App.ctx.decodeAudioData(await f.arrayBuffer()); App.fileName = f.name.slice(0, 22); say(''); syncInfo(); if (App.running && App.source === 'file') startSource(); }
+  catch (err) { say('הקובץ לא נפתח. נסה קובץ WAV או MP3.'); }
+});
+async function decodeIR() {
+  try { const buf = await App.ctx.decodeAudioData(App.irRaw.slice(0)); App.rig.setIR(buf); $('irName').textContent = 'IR: ' + App.irName; $('irClear').hidden = false; $('cabPad').classList.add('ext'); }
+  catch (err) { say('קובץ ה-IR לא נפתח. נסה קובץ WAV.'); }
+}
+$('irIn').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return; App.irRaw = await f.arrayBuffer(); App.irName = f.name.slice(0, 26); ensureCtx(); decodeIR(); e.target.value = ''; });
+$('irClear').addEventListener('click', () => { App.irRaw = null; if (App.rig) App.rig.setIR(null); $('irName').textContent = ''; $('irClear').hidden = true; $('cabPad').classList.remove('ext'); });
+
+/* ================================================================ meters, scope, tuner */
+const scope = $('scope'), g2 = scope.getContext('2d');
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let sdpr = 2;
+function drawIdle() {
+  g2.clearRect(0, 0, scope.width, scope.height); g2.strokeStyle = css('--hairline'); g2.lineWidth = sdpr;
+  g2.beginPath(); g2.moveTo(0, scope.height / 2); g2.lineTo(scope.width, scope.height / 2); g2.stroke();
+  $('mIn').style.width = '0'; $('mOut').style.width = '0';
+}
+const tIn = new Float32Array(4096), tOut = new Float32Array(2048);
+const clipT = { in: 0, out: 0 };
+let frame = 0;
+const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+function pitch(buf, sr) {
+  const n = buf.length; let rms = 0; for (let i = 0; i < n; i++) rms += buf[i] * buf[i];
+  if (Math.sqrt(rms / n) < .006) return 0;
+  const minLag = Math.floor(sr / 1300), maxLag = Math.min(Math.floor(sr / 62), n >> 1), W = n - maxLag, r = new Float32Array(maxLag + 2);
+  let mx = 0;
+  for (let lag = minLag; lag <= maxLag; lag++) { let ac = 0, m = 0; for (let i = 0; i < W; i++) { const a = buf[i], b = buf[i + lag]; ac += a * b; m += a * a + b * b; } r[lag] = m > 0 ? 2 * ac / m : 0; if (r[lag] > mx) mx = r[lag]; }
+  if (mx < .6) return 0;
+  let lag = minLag; while (lag <= maxLag && r[lag] > 0) lag++;
+  for (; lag < maxLag; lag++) if (r[lag] > .9 * mx && r[lag] >= r[lag - 1] && r[lag] >= r[lag + 1]) {
+    const a = r[lag - 1], b = r[lag], c = r[lag + 1], sh = (a - c) / (2 * (a - 2 * b + c) || 1);
+    return sr / (lag + (isFinite(sh) ? sh : 0));
+  }
+  return 0;
+}
+function loop() {
+  if (!App.running) return;
+  requestAnimationFrame(loop); frame++;
+  const { rig, ctx } = App;
+  rig.inAn.getFloatTimeDomainData(tIn); rig.outAn.getFloatTimeDomainData(tOut);
+  if (match) matchTick(tIn);
+  let pi = 0, po = 0;
+  for (let i = tIn.length - 1024; i < tIn.length; i++) pi = Math.max(pi, Math.abs(tIn[i]));
+  for (let i = 0; i < tOut.length; i++) po = Math.max(po, Math.abs(tOut[i]));
+  const w = p => clamp((20 * Math.log10(p + 1e-6) + 54) / 54, 0, 1) * 100 + '%';
+  $('mIn').style.width = w(pi); $('mOut').style.width = w(po);
+  const now = performance.now();
+  if (pi > .97) clipT.in = now + 900; if (po > .93) clipT.out = now + 900;
+  $('clipIn').classList.toggle('on', now < clipT.in); $('clipOut').classList.toggle('on', now < clipT.out);
+  if (!reduce || frame % 20 === 0) {
+    const W = scope.width, H = scope.height; g2.clearRect(0, 0, W, H); g2.strokeStyle = css('--accent'); g2.lineWidth = 1.25 * sdpr; g2.lineJoin = 'round'; g2.beginPath();
+    let s0 = 0; for (let i = 1; i < 900; i++) if (tOut[i - 1] <= 0 && tOut[i] > 0) { s0 = i; break; }
+    const span = 1024;
+    for (let x = 0; x <= W; x += sdpr) { const v = tOut[s0 + Math.floor(x / W * span)] || 0, y = H / 2 - v * H * .9; x ? g2.lineTo(x, y) : g2.moveTo(x, y); }
+    g2.stroke();
+  }
+  if (!$('tuner').hidden && frame % 6 === 0) {
+    const f = pitch(tIn, ctx.sampleRate);
+    if (f > 0) { const m = 69 + 12 * Math.log2(f / 440), n = Math.round(m), ct = (m - n) * 100;
+      $('tNote').textContent = NOTES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1); $('tCents').textContent = (ct > 0 ? '+' : '') + ct.toFixed(0) + ' ct'; $('tHz').textContent = f.toFixed(1) + ' Hz';
+      const nd = $('tNeedle'); nd.style.left = clamp(50 + ct, 2, 98) + '%'; nd.classList.toggle('ok', Math.abs(ct) < 4); }
+  }
+}
+window.KAHOL.pitch = pitch;
+$('tunerBtn').addEventListener('click', () => { const on = $('tuner').hidden; $('tuner').hidden = !on; $('tunerBtn').setAttribute('aria-pressed', on); if (App.rig) App.rig.setMuted(tunerMuted()); });
+$('tMute').addEventListener('change', () => { if (App.rig) App.rig.setMuted(tunerMuted()); });
+
+/* ================================================================ boot */
+function boot(data) {
+  const saved = (data && data.S) ? data : store.get('kahol.state.v1');
+  if (saved && saved.S) { Object.assign(S, DEFAULTS, saved.S); App.preset = saved.preset || ''; App.slot = Number.isInteger(saved.slot) ? saved.slot : -1; App.bank = saved.bank === 1 ? 1 : 0; App.guitar = [0, 1, 2].includes(saved.guitar) ? saved.guitar : 0; }
+  else Object.assign(S, DEFAULTS, PRESETS[0].s);
+  for (const key in REF) refresh(key);
+  syncPresetSel(); syncGuitars(); drawIdle(); syncInfo();
+  if (micBlocked) $('liveHint').textContent = BLOCKED_TXT;
+}
+const themed = () => { if (!App.running) drawIdle(); };
+const fitScope = () => {
+  const r = scope.getBoundingClientRect(); if (!r.width || !r.height) return;
+  sdpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 3);
+  const w = Math.round(r.width * sdpr), hh = Math.round(r.height * sdpr);
+  if (scope.width !== w || scope.height !== hh) { scope.width = w; scope.height = hh; if (!App.running) drawIdle(); }
+};
+if (window.ResizeObserver) new ResizeObserver(fitScope).observe(scope);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themed);
+new MutationObserver(themed).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({ S: { ...S }, preset: App.preset, slot: App.slot, bank: App.bank, guitar: App.guitar }));
+if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
+})();
+</script>
+</body>
+</html>

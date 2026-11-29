@@ -1,0 +1,17 @@
+# Dependencies that the build scripts download on their own
+JUCE/
+tools/
+build/
+# Build logs and measurement scratch files
+*.log
+dev/lab/
+dev/render/*.wav
+dev/render/render_presets
+dev/render/gain_curve
+# Old backups kept next to the sources
+dev/*.bak.*
+dev/*.bak*
+*.f32
+.DS_Store
+build-windows.log
+*.bundle
