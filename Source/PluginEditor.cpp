@@ -2176,9 +2176,9 @@ private:
         const auto now = juce::Time::getMillisecondCounter();
         if (now - swipeLast > 350) { swipeSum = 0.0f; swipeDone = false; }   // a new gesture
         swipeLast = now;
-        if (swipeDone || w.isInertial) return;                               // one switch per gesture
-        swipeSum += dx * (w.isReversed ? -1.0f : 1.0f);
-        if (w.isSmooth && std::abs (swipeSum) < 0.2f) return;               // a wheel notch switches at once, a trackpad after a short swipe
+        if (swipeDone) return;                                               // one switch per gesture, momentum included
+        swipeSum += dx;                                                      // fingers left reveal BOARD 2, like turning a page
+        if (w.isSmooth && std::abs (swipeSum) < 0.03f) return;              // a wheel notch switches at once, a trackpad after a short swipe
         swipeDone = true;
         showPedalBoard (swipeSum < 0.0f ? 1 : 0);
     }
