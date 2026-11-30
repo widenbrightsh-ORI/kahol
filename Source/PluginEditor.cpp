@@ -1388,17 +1388,20 @@ public:
             { "PHASE", phaseOn, { phaseSpeed, phaseDepth, phaseRegen }, {} },
             { "VIBE",  vibeOn,  { vibeSpeed, vibeInt }, { vibeVib } }
         };
+        pedalClip.setInterceptsMouseClicks (false, true);
+        addAndMakeVisible (pedalClip);
+        slideTicker.tick = [this] { slideStep(); };
         for (auto& d : pre)
         {
             auto* m = preModules.add (new Module (state, d, pal));
             m->onOpen = [this] (const ModuleDef& def) { openModule (def); };
-            addAndMakeVisible (*m);
+            pedalClip.addAndMakeVisible (*m);
         }
         for (auto& d : pre2)
         {
             auto* m = preModules2.add (new Module (state, d, pal));
             m->onOpen = [this] (const ModuleDef& def) { openModule (def); };
-            addChildComponent (*m);
+            pedalClip.addChildComponent (*m);
         }
         for (int i = 0; i < 2; ++i)
         {
@@ -1815,8 +1818,10 @@ public:
         match.setBounds (left, boardRow, width, boardHeight);
         guide.setBounds (getLocalBounds());
 
-        placeRow (preModules, juce::Rectangle<int> (left, pedalsRow, width, moduleHeight));
-        placeRow (preModules2, juce::Rectangle<int> (left, pedalsRow, width, moduleHeight));
+        pedalClip.setBounds (left, pedalsRow, width, moduleHeight);
+        placeRow (preModules, pedalClip.getLocalBounds());
+        placeRow (preModules2, pedalClip.getLocalBounds());
+        placeBoards();
         auto boardRow = juce::Rectangle<int> (left + 86, pedalsTitle + 2, 148, titleHeight - 4);
         for (auto* c : boardBtns) c->setBounds (boardRow.removeFromLeft (74));
         placeRow (postModules, juce::Rectangle<int> (left, effectsRow, width, moduleHeight));
@@ -2184,11 +2189,35 @@ private:
     }
 
     // The pedals sit on two boards that share the row. A board with a pedal switched on while the other is shown gets a dot.
+    // The two boards sit side by side in a clipped strip and slide across when the shown board changes.
+    struct SlideTicker : juce::Timer { std::function<void()> tick; void timerCallback() override { tick(); } };
+    juce::Component pedalClip;
+    SlideTicker slideTicker;
+    float slidePos = 0.0f;    // 0 shows BOARD 1, 1 shows BOARD 2, in between while sliding
+
+    void placeBoards()
+    {
+        const float shift = (float) (pedalClip.getWidth() + 10) * slidePos;
+        for (auto* m : preModules)  m->setTransform (juce::AffineTransform::translation (-shift, 0.0f));
+        for (auto* m : preModules2) m->setTransform (juce::AffineTransform::translation ((float) (pedalClip.getWidth() + 10) - shift, 0.0f));
+        const bool moving = slideTicker.isTimerRunning();
+        for (auto* m : preModules)  m->setVisible (moving || pedalBoard == 0);
+        for (auto* m : preModules2) m->setVisible (moving || pedalBoard == 1);
+    }
+
+    void slideStep()
+    {
+        const float target = (float) pedalBoard;
+        slidePos += (target - slidePos) * 0.24f;                              // eases out over about a quarter second
+        if (std::abs (target - slidePos) < 0.003f) { slidePos = target; slideTicker.stopTimer(); }
+        placeBoards();
+    }
+
     void showPedalBoard (int which)
     {
         pedalBoard = juce::jlimit (0, 1, which);
-        for (auto* m : preModules) m->setVisible (pedalBoard == 0);
-        for (auto* m : preModules2) m->setVisible (pedalBoard == 1);
+        if (std::abs ((float) pedalBoard - slidePos) > 0.003f) slideTicker.startTimerHz (60);
+        placeBoards();
         for (int i = 0; i < boardBtns.size(); ++i) boardBtns[i]->setToggleState (i == pedalBoard, juce::dontSendNotification);
         refreshBoardMarks();
         repaint();
