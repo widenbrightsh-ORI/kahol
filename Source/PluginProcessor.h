@@ -4,6 +4,7 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include <array>
+#include <map>
 
 #include "KaholDSP.h"
 
@@ -65,6 +66,12 @@ public:
     bool exportUserPresets (const juce::File& file);         // all of the user's own sounds in one file
     int importUserPresets (const juce::File& file);          // adds the sounds in such a file, -1 when it is not one
 
+    // Ori's own factory editing (hidden, no menu): the current factory sound is overwritten with what is playing now, or put back.
+    // The new versions live in FactoryOverrides.xml in the data folder and stand in for the built-in ones everywhere.
+    // Both return the sound's name, or an empty string when the sound playing is not a factory sound.
+    juce::String overwriteFactorySound();
+    juce::String restoreFactorySound();
+
     void reloadBoard();
     int getBank() const                                     { return bank.load(); }
     void setBank (int index);                               // 0 is A, 1 is B
@@ -121,7 +128,11 @@ private:
     static juce::File presetFile (const juce::String& name);
     static std::unique_ptr<juce::XmlElement> soundToXml (const Sound& sound);
     static bool soundFromXml (const juce::XmlElement& xml, Sound& sound);
-    static Sound factorySlot (int slot);
+    Sound factorySlot (int slot) const;
+    Sound factorySound (int index) const;                   // the built-in sound, or Ori's version of it
+    void loadFactoryOverrides();
+    void writeFactoryOverrides() const;
+    std::map<juce::String, Sound> factoryOverrides;
     void applySound (const kahol::Params& target);
     void applySound (const Sound& sound);         // the parameters and the cabinet
     void applyCab (const juce::String& ir);

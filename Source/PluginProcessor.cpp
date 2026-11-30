@@ -71,6 +71,7 @@ KaholProcessor::KaholProcessor()
 
     sumInputs = wrapperType == wrapperType_Standalone;   // a guitar plugged into one input of an interface keeps its level
     currentName = kahol::presets().front().name;
+    loadFactoryOverrides();
     reloadBoard();
     reloadGuitars();
     lastInput = fp[kahol::inGain]->load();
@@ -215,6 +216,7 @@ void KaholProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             if (shimRun)
             {
                 if (! shimActive) { shimmer.clear(); shimActive = true; }
+                shimmer.setTone (p.f[kahol::roomShimTone]);
                 shimmer.setDecay (p.f[kahol::roomDecay]);
                 float peak = 0.0f;
                 for (int i = 0; i < n; ++i) { shimmer.tick (shimMix * 0.5f * (wl[i] + wr[i]), sl[i], sr2[i]); peak = juce::jmax (peak, std::abs (sl[i])); }
@@ -298,11 +300,13 @@ void KaholProcessor::timerCallback()
 // Sounds
 void KaholProcessor::applySound (const kahol::Params& target)
 {
-    // INPUT and OUTPUT belong to the guitar and the room, not to a sound. Everything else, GATE included, belongs to the sound.
+    // INPUT and OUTPUT belong to the guitar and the room, and TUNE to the song, not to a sound.
+    // Everything else, GATE and the cabinet included, belongs to the sound.
     const auto current = readParams();
     auto p = target;
     p.f[kahol::inGain] = current.f[kahol::inGain];
     p.f[kahol::outMaster] = current.f[kahol::outMaster];
+    p.f[kahol::inTune] = current.f[kahol::inTune];
 
     for (int i = 0; i < kahol::NF; ++i) setParam (paramId (kahol::kFloats[i].key), p.f[i]);
     for (int i = 0; i < kahol::NB; ++i) setParam (paramId (kahol::kBools[i].key), p.b[i] ? 1.0f : 0.0f);
@@ -406,8 +410,7 @@ void KaholProcessor::applyPreset (int index)
     const auto& list = kahol::presets();
     if (index < 0 || index >= (int) list.size()) return;
 
-    Sound sound; sound.p = kahol::applyPreset (list[(size_t) index], kahol::Params());   // ir empty: the amp's own cabinet
-    applySound (sound);
+    applySound (factorySound (index));
     setCurrent (list[(size_t) index].name, false, index, -1);
 }
 
@@ -558,7 +561,7 @@ bool KaholProcessor::deleteUserPreset (const juce::String& name)
 
 //==============================================================================
 // Board
-KaholProcessor::Sound KaholProcessor::factorySlot (int slot)
+KaholProcessor::Sound KaholProcessor::factorySlot (int slot) const
 {
     // a fresh board: bank A runs from clean to heavy, bank B holds the sounds that answer to how hard you pick.
     // The Dark Side board holds only Dark Side amps: bank A from rhythm to lead, bank B more of the same.
@@ -568,15 +571,82 @@ KaholProcessor::Sound KaholProcessor::factorySlot (int slot)
         "Razor Rhythm", "Hot Stack Rhythm", "Iron Wall", "Iron Sludge", "Velvet Crunch", "Velvet Lead", "Dark Blend", "Shimmer Lead",
         "Razor Lead", "Razor Tight", "Iron Lead", "Iron Doom", "Hot Stack Lead", "Velvet Warm Lead", "Blend Lead", "Blend Wall" };
     Sound sound;
+    const auto& list = kahol::presets();
+    for (int i = 0; i < (int) list.size(); ++i)
+        if (juce::String (list[(size_t) i].name) == order[juce::jlimit (0, numSlots * numBanks * numSets - 1, slot)])
+            sound = factorySound (i);
     sound.darkSide = slot >= numSlots * numBanks;
-    for (const auto& pr : kahol::presets())
-        if (juce::String (pr.name) == order[juce::jlimit (0, numSlots * numBanks * numSets - 1, slot)])
-        {
-            sound.p = kahol::applyPreset (pr, kahol::Params());
-            sound.name = pr.name;
-            sound.valid = true;
-        }
     return sound;
+}
+
+KaholProcessor::Sound KaholProcessor::factorySound (int index) const
+{
+    Sound sound;
+    const auto& list = kahol::presets();
+    if (index < 0 || index >= (int) list.size()) return sound;
+    sound.name = list[(size_t) index].name;
+    const auto it = factoryOverrides.find (sound.name);
+    if (it != factoryOverrides.end())
+        sound = it->second;
+    else
+        sound.p = kahol::applyPreset (list[(size_t) index], kahol::Params());   // ir empty: the amp's own cabinet
+    sound.name = list[(size_t) index].name;
+    sound.user = false;
+    sound.valid = true;
+    sound.hasIr = true;
+    sound.darkSide = kahol::isDarkSideOnly (sound.p.amp);
+    return sound;
+}
+
+void KaholProcessor::loadFactoryOverrides()
+{
+    factoryOverrides.clear();
+    const auto file = dataFolder().getChildFile ("FactoryOverrides.xml");
+    if (const auto xml = file.existsAsFile() ? juce::parseXML (file) : nullptr)
+        if (xml->hasTagName ("KAHOLFACTORY"))
+            for (auto* e : xml->getChildWithTagNameIterator ("KAHOLSOUND"))
+            {
+                Sound sound;
+                if (soundFromXml (*e, sound) && sound.name.isNotEmpty()) factoryOverrides[sound.name] = sound;
+            }
+}
+
+void KaholProcessor::writeFactoryOverrides() const
+{
+    juce::XmlElement xml ("KAHOLFACTORY");
+    xml.setAttribute ("version", 1);
+    for (const auto& [name, sound] : factoryOverrides) xml.addChildElement (soundToXml (sound).release());
+    const auto file = dataFolder().getChildFile ("FactoryOverrides.xml");
+    if (file.getParentDirectory().createDirectory().wasOk()) xml.writeTo (file);
+}
+
+juce::String KaholProcessor::overwriteFactorySound()
+{
+    const int index = presetIndex.load();
+    if (isUserPreset() || index < 0 || index >= (int) kahol::presets().size()) return {};
+    Sound sound;
+    sound.p = readParams();
+    sound.ir = getCabIRPath();
+    sound.name = kahol::presets()[(size_t) index].name;
+    sound.darkSide = kahol::isDarkSideOnly (sound.p.amp);
+    factoryOverrides[sound.name] = sound;
+    writeFactoryOverrides();
+    reloadBoard();
+    return sound.name;
+}
+
+juce::String KaholProcessor::restoreFactorySound()
+{
+    const int index = presetIndex.load();
+    if (isUserPreset() || index < 0 || index >= (int) kahol::presets().size()) return {};
+    const juce::String name (kahol::presets()[(size_t) index].name);
+    factoryOverrides.erase (name);
+    writeFactoryOverrides();
+    reloadBoard();
+    const int slot = activeSlot.load();
+    applyPreset (index);
+    activeSlot.store (slot);
+    return name;
 }
 
 void KaholProcessor::reloadBoard()

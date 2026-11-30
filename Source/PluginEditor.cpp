@@ -624,9 +624,22 @@ public:
         mute.setToggleState (true, juce::dontSendNotification);
         mute.onClick = [this] { if (onMuteChanged) onMuteChanged (mute.getToggleState()); };
         addAndMakeVisible (mute);
+        down.setTitle ("Tune down half a tone"); up.setTitle ("Tune up half a tone");
+        down.onClick = [this] { if (onTune) onTune (-1); };
+        up.onClick = [this] { if (onTune) onTune (1); };
+        addAndMakeVisible (down); addAndMakeVisible (up);
     }
 
     std::function<void (bool)> onMuteChanged;
+    std::function<void (int)> onTune;   // -1 or +1 half tone
+
+    // TUNE, in half tones. The tuner itself reads the guitar as it is, before TUNE.
+    void setTune (int st)
+    {
+        if (st == tune) return;
+        tune = st;
+        repaint();
+    }
     bool muted() const { return mute.getToggleState(); }
 
     void setReading (float hz)
@@ -662,6 +675,18 @@ public:
         g.setFont (uiFont (20.0f, Weight::bold, -0.01f));
         g.drawText (heard ? note : juce::String ("--"), area.removeFromLeft (58), juce::Justification::centredLeft, false);
 
+        // TUNE: - [ value ] +
+        auto tuneArea = area.removeFromLeft (tuneWidth);
+        tuneArea.removeFromLeft (26);
+        tuneArea.removeFromRight (26);
+        g.setFont (uiFont (9.5f, Weight::semibold, 0.05f));
+        g.setColour (pal.ink2);
+        g.drawText ("TUNE", tuneArea.withTrimmedBottom (getHeight() / 2), juce::Justification::centredBottom, false);
+        g.setFont (uiFont (13.0f, Weight::semibold));
+        g.setColour (tune != 0 ? pal.ink : pal.idle);
+        g.drawText (tune == 0 ? juce::String ("0") : (tune > 0 ? "+" : "-") + juce::String (std::abs (tune)), tuneArea.withTrimmedTop (getHeight() / 2), juce::Justification::centredTop, false);
+        area.removeFromLeft (12);
+
         auto right = area.removeFromRight (316);
         const auto bar = area.withTrimmedRight (20).toFloat().withSizeKeepingCentre ((float) area.getWidth() - 20.0f, 4.0f);
         g.setColour (pal.hairline);
@@ -687,6 +712,8 @@ public:
     void resized() override
     {
         mute.setBounds (getWidth() - 16 - 36, (getHeight() - 21) / 2, 36, 21);
+        down.setBounds (16 + 58, (getHeight() - 24) / 2, 24, 24);
+        up.setBounds (16 + 58 + tuneWidth - 24, (getHeight() - 24) / 2, 24, 24);
     }
 
 private:
@@ -694,7 +721,9 @@ private:
     PillSwitch mute;
     juce::String note;
     float cents = 0, frequency = 0;
-    int quiet = 0;
+    int quiet = 0, tune = 0;
+    static constexpr int tuneWidth = 104;
+    juce::TextButton down { juce::String::fromUTF8 ("\xe2\x88\x92") }, up { "+" };
 };
 
 // One segment of a segmented control: an amp tab, a guitar, or a bank of the board.
@@ -860,7 +889,7 @@ const std::vector<GuideSection>& guideSections()
             { "CHORUS", "Stereo chorus: two copies of the sound, slightly delayed and gently detuned, one to each side. RATE is the speed of the sweep, DEPTH how far it detunes." },
             { "SPRING", "Spring reverb in the style of the sixties combos." },
             { "ECHO", "Clean delay. PING bounces the repeats between left and right." },
-            { "ROOM", "Studio reverb, PLATE or HALL. SHIM (shimmer) lays a soft hall over the room, with a warm octave up that slowly blooms out of its tail. DECAY sets how long it rings." } } },
+            { "ROOM", "Studio reverb, PLATE or HALL. SHIM (shimmer) lays a soft hall over the room, with a warm octave up that slowly blooms out of its tail. S.TONE makes the shimmer darker or brighter. DECAY sets how long it rings." } } },
         { "Sounds, board and banks", 0, {
             { "Sounds", "The list holds the built-in sounds and your own. Save stores everything except INPUT and OUTPUT under a name." },
             { "Board", "Eight buttons for the sounds you switch between. Click one to load it. To put the current sound on a button, press Store and then the button, or hold the button down." },
@@ -874,7 +903,7 @@ const std::vector<GuideSection>& guideSections()
             { "S  R  I  V  B", "On the Dark Side: DARK STACK, RAZOR, IRON, VELVET, BLEND." },
             { "9", "Switches between the normal look and Dark Side. Each side comes back with the sound you left it on." },
             { "0", "The next guitar." },
-            { "U", "Tuner, on and off." },
+            { "U", "Tuner, on and off. Its - and + retune the whole guitar half a tone at a time (TUNE)." },
             { "Click an effect", "Opens its full panel over a blurred background. Escape or a click outside closes it." },
             { "Shift L W A D P", "LIFT, SWEEP, AMBER, DUO, SLAP: each pedal on and off." },
             { "Esc", "Closes this guide." },
@@ -1366,7 +1395,7 @@ public:
             { "CHORUS",  chorusOn, { chorusRate, chorusDepth, chorusMix }, {} },
             { "SPRING",  springOn, { springMix, springTone, springDecay }, {} },
             { "ECHO",    echoOn,   { echoTime, echoFb, echoTone, echoMix }, { echoPing } },
-            { "ROOM",    roomOn,   { roomMix, roomDecay }, { roomHall, roomShimmer } }
+            { "ROOM",    roomOn,   { roomMix, roomDecay, roomShimTone }, { roomHall, roomShimmer } }
         };
         for (auto& d : pre)
         {
@@ -1456,6 +1485,17 @@ public:
         tunerBtn.onClick = [this] { showTuner (tunerBtn.getToggleState()); };
         addAndMakeVisible (tunerBtn);
         tuner.onMuteChanged = [this] (bool mute) { processor.setTuner (tunerBtn.getToggleState(), mute); };
+        tuner.onTune = [this] (int step)
+        {
+            const int st = juce::jlimit (-12, 12, kahol::semitonesOf (processor.apvts.getRawParameterValue ("in_tune")->load()) + step);
+            if (auto* prm = processor.apvts.getParameter ("in_tune"))
+            {
+                prm->beginChangeGesture();
+                prm->setValueNotifyingHost (prm->convertTo0to1 (0.5f + (float) st / 24.0f));
+                prm->endChangeGesture();
+            }
+            sync();
+        };
         addChildComponent (tuner);
 
         // input matching, the guide, and the menu with the things that are rarely needed
@@ -1526,6 +1566,21 @@ public:
             applyTheme();
             sync();
             return true;
+        }
+        // Ori's factory editing, deliberately not in any menu: Cmd (Ctrl) + Alt + Shift + F writes the sound playing now over the
+        // factory sound it came from, Cmd (Ctrl) + Alt + Shift + R puts the original back. (Hebrew layout: the same keys.)
+        if (mods.isCommandDown() && mods.isAltDown() && mods.isShiftDown())
+        {
+            const bool write = code == 'F' || code == 'f' || code == 0x05db, undo = code == 'R' || code == 'r' || code == 0x05e8;
+            if (write || undo)
+            {
+                const auto name = write ? processor.overwriteFactorySound() : processor.restoreFactorySound();
+                notice (name.isEmpty() ? juce::String ("Load a factory sound first: only factory sounds can be rewritten.")
+                                       : write ? "Factory sound \"" + name + "\" now plays the way it sounds now."
+                                               : "Factory sound \"" + name + "\" is back to the original.");
+                sync();
+                return true;
+            }
         }
         if (mods.isCommandDown() && ! mods.isAltDown() && ! mods.isShiftDown() && (code == '1' || code == '2'))
         {
@@ -1672,6 +1727,13 @@ public:
         }
 
         if (tuner.isVisible() && ++tunerTick % 2 == 0) tuner.setReading (processor.readTunerPitch());
+        {
+            // TUNE shows on the tuner strip, and on the Tuner button while it is away from 0
+            const int st = kahol::semitonesOf (processor.apvts.getRawParameterValue ("in_tune")->load());
+            tuner.setTune (st);
+            const auto text = st == 0 ? juce::String ("Tuner") : (st > 0 ? "Tune +" : "Tune -") + juce::String (std::abs (st));
+            if (tunerBtn.getButtonText() != text) tunerBtn.setButtonText (text);
+        }
 
         const auto ir = processor.getCabIRName();
         if (ir != irName)
@@ -1958,6 +2020,15 @@ private:
         for (auto* b : bankBtns) b->setVisible (board);
         storeBtn.setVisible (board);
         repaint();
+    }
+
+    // A short message in the row under the header, gone after a few seconds (it borrows the input matching read-out).
+    void notice (const juce::String& text)
+    {
+        if (tunerBtn.getToggleState()) { tunerBtn.setToggleState (false, juce::dontSendNotification); showTuner (false); }
+        match.finished (text);
+        matchTicks = matchListen;
+        showBoard();
     }
 
     void endMatch()
