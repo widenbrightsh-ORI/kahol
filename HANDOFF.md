@@ -40,7 +40,6 @@ Repo: github.com/widenbrightsh-ORI/kahol (private, branch main). Work copy on Or
 - Sets: KaholProcessor::getSoundSet() is 1 in the Dark Side look. Board has 32 slots (normal A, B, then Dark Side A, B); old Board.xml indexes 0 to 15 stay in the normal set. User sounds carry set="darkside" when saved in Dark Side; untagged files count as normal unless their amp exists only on the Dark Side. The editor's sound list opens wide: each section starts a new column and a column holds at most 13 rows (PopupMenu::addColumnBreak). It has two sections, Normal and Dark Side, the current look's first; factory sounds go to Dark Side when isDarkSideOnly(amp), and each section ends with that set's user sounds. Picking a sound from the other section switches the look first. Dark Side shows only its own amps: HiStack (amp 9, key "hstack", shown as DARK STACK; STACK's circuit copied as voicing 7 with c1 130 and g3 7.5, always in lead, own params hstack.* and bools hstack.tight/bright appended at the ends of the lists, level table fitted with calib_darkside.cpp as kHiGain[3]), RAZOR, IRON, VELVET, BLEND. BLEND plays HiStack, not the normal STACK (its STACK fader blend.stack drives circuit 7); amp keys only work for the look's own amps. KaholProcessor::setLook / toggleDarkSide remember the sound each side was left with (side[2], saved in the session as SIDE children of the state) and bring it back when you return; the first visit loads slot 1 of bank A. Dark Side bank B now holds eight Dark Side sounds (Razor Lead, Razor Tight, Iron Lead, Iron Doom, Velvet Edge, Velvet Warm Lead, Blend Lead, Blend Wall).
 - Ori's own sounds are factory presets; ACDC LEAD was renamed Classic Rock Lead (no artist names). Their saved INPUT values differed a lot (-8 to +17 dB), and factory sounds never move INPUT.
 - Bank B retuned for more drive (measured on the engine merged with the transparency branch): compression slope about 0.65 at default INPUT, level unchanged. Tool: the slope measure in the thread, rebuild it from dev/render/gain_curve.cpp if needed.
-- Effect panel: click the empty area of an effect card to open its full panel over a blurred snapshot. Escape or a click outside closes it. Built in ModulePopup in PluginEditor.cpp.
 - Icon: Assets/kahol-icon-1024.png, set via ICON_BIG in CMakeLists.txt. Not yet visually confirmed by Ori.
 
 ## Known gaps and risks
@@ -48,7 +47,7 @@ Repo: github.com/widenbrightsh-ORI/kahol (private, branch main). Work copy on Or
 - Ori named three reference heads for the Dark Side amps (links in the project thread; no brand names in the product). Mapping: the tight modern one is RAZOR, the heavy scooped one is IRON, the lead one is VELVET. He also pointed at a well-known rock player's pedalboard as the model for the rig's pedals: next task, not started.
 - Organic breakup: not redesigned. Needs a real amp recording at three levels for a target. Current gain curves (Lift Push, Tremolo Clean, demo input): soft knee starts around -16 dB input RMS, slope 0.94 to 0.95 at -7 to -9 dB. This is a measurement only, not a judgement of sound.
 - Hebrew guide inside the plugin: not done. JUCE does not render RTL reliably. Options: translated text with explicit bidi handling, or open the web guide. Ask Ori which.
-- Effect panel and harmonic reverb have not been listened to or viewed. Check widths: the cabinet row got a 170 px IR box and the panel uses fixed 640x400.
+- Harmonic reverb has not been listened to or viewed. Check widths: the cabinet row got a 170 px IR box.
 - dev/plugin-test/dsp_test.cpp compares against browser reference renders that are now stale after the gate change. Regenerate or drop the test.
 - README.txt still describes version 1.2 without the new items above. Update it.
 - The C++ and web engines must stay in step for DSP changes while the web page exists. Ori has since said the browser is not needed; confirm before ignoring the web side.
@@ -58,13 +57,13 @@ Repo: github.com/widenbrightsh-ORI/kahol (private, branch main). Work copy on Or
 2. Hebrew guide inside the plugin (needs a choice from Ori).
 3. Organic breakup redesign (needs a recording of a real amp at soft, medium, hard picking; plugin-side measurements are a substitute, not a replacement).
 4. Verify Windows build on a real machine.
-5. Verify UI on the Mac (popup, harmonic switch, IR box, Dark Side colours) with Ori.
+5. Verify UI on the Mac (harmonic switch, IR box, Dark Side colours) with Ori.
 6. Publishing the browser page and its artifact: on hold, Ori said the browser is not needed.
 
 ## Files to know
 - Source/KaholDSP.h: engine, params (KAHOL_FLOATS / KAHOL_BOOLS macros), kVox voicings, Rig, roomIR, roomIRHarm, presets().
 - Source/PluginProcessor.{h,cpp}: APVTS, board (Board.xml), user sounds (Presets/*.kahol), IR loading (loadCabIR, loadBuiltInIR, builtInIrNames), export/import, refreshRoomIR.
-- Source/PluginEditor.cpp: Look, palettes (lightPalette, darkPalette, darkSidePalette), Module, ModulePopup, AmpFace, Content (tabs, menu, guide, key handling).
+- Source/PluginEditor.cpp: Look, palettes (lightPalette, darkPalette, darkSidePalette), Module, AmpFace, Content (tabs, menu, guide, key handling).
 - Source/StandaloneApp.cpp: standalone window.
 - CMakeLists.txt: juce_add_plugin, juce_add_binary_data(KaholIRs), icon.
 - dev/render/, dev/plugin-test/, dev/web-test/, dev/ir/: tools and assets. dev/*.bak* files are backups and are ignored by git.
