@@ -24,7 +24,7 @@ inline float rect (float x) noexcept                     { return std::min (std:
 
 //==============================================================================
 // Parameters. One list drives the engine, the plugin parameters and the editor.
-enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs, FmtEchoMs, FmtHz, FmtRoomS, FmtGate };
+enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs, FmtEchoMs, FmtHz, FmtRoomS, FmtGate, FmtChorusHz };
 
 #define KAHOL_FLOATS(X) \
     X (inGain,      "in.gain",       "INPUT",    0.3333333f, FmtInDb)    \
@@ -98,7 +98,13 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (velvetMid,   "velvet.mid",    "MIDDLE",   0.6f,       Fmt10)      \
     X (velvetTreble,"velvet.treble", "TREBLE",   0.5f,       Fmt10)      \
     X (velvetPres,  "velvet.pres",   "PRESENCE", 0.45f,      Fmt10)      \
-    X (velvetMaster,"velvet.master", "MASTER",   0.5f,       Fmt10)
+    X (velvetMaster,"velvet.master", "MASTER",   0.5f,       Fmt10)      \
+    X (blendRazor,  "blend.razor",   "RAZOR",    0.7f,       Fmt10)      \
+    X (blendIron,   "blend.iron",    "IRON",     0.6f,       Fmt10)      \
+    X (blendVelvet, "blend.velvet",  "VELVET",   0.5f,       Fmt10)      \
+    X (chorusRate,  "chorus.rate",   "RATE",     0.35f,      FmtChorusHz) \
+    X (chorusDepth, "chorus.depth",  "DEPTH",    0.5f,       Fmt10)      \
+    X (chorusMix,   "chorus.mix",    "MIX",      0.5f,       Fmt10)
 
 #define KAHOL_BOOLS(X) \
     X (liftOn,      "lift.on",      "LIFT",     false, "OFF",    "ON")       \
@@ -127,13 +133,14 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (echoPing,    "echo.ping",    "STEREO",   false, "MONO",   "PING")     \
     X (roomOn,      "room.on",      "ROOM",     false, "OFF",    "ON")       \
     X (roomHall,    "room.hall",    "TYPE",     false, "PLATE",  "HALL")     \
-    X (roomHarm,    "room.harm",    "VERB",     false, "NOISE",  "HARM")     \
+    X (roomShimmer, "room.shimmer", "SHIMMER",  false, "PURE",   "SHIM")     \
     X (razorTight,  "razor.tight",  "LOW END",  true,  "OPEN",   "TIGHT")    \
     X (razorBright, "razor.bright", "BRIGHT",   false, "NORMAL", "BRIGHT")   \
     X (ironScoop,   "iron.scoop",   "MIDS",     true,  "FLAT",   "SCOOP")    \
     X (ironDeep,    "iron.deep",    "DEEP",     true,  "FLAT",   "DEEP")     \
     X (velvetLong,  "velvet.long",  "SUSTAIN",  false, "NORMAL", "LONG")     \
-    X (velvetWarm,  "velvet.warm",  "VOICE",    false, "OPEN",   "WARM")
+    X (velvetWarm,  "velvet.warm",  "VOICE",    false, "OPEN",   "WARM")     \
+    X (chorusOn,    "chorus.on",    "CHORUS",   false, "OFF",    "ON")
 
 #define X(e, k, l, d, f) e,
 enum F : int { KAHOL_FLOATS (X) NF };
@@ -154,11 +161,13 @@ static const BoolDesc kBools[NB] = { KAHOL_BOOLS (X) };
 
 // TRIO plays the first three amps together. Amps added later are appended, so the earlier numbers stay stable for saved sessions.
 // RAZOR, IRON and VELVET are the Dark Side set: modern tight high gain, heavy high gain, and a singing lead amp.
-enum Amp : int { Glass = 0, Head, Edge, Trio, Stack, Razor, Iron, Velvet, NumAmps };
-static const char* const kAmpKeys[NumAmps] = { "glass", "head", "edge", "trio", "stack", "razor", "iron", "velvet" };
+// BLEND is the Dark Side's TRIO: RAZOR, IRON and VELVET side by side.
+enum Amp : int { Glass = 0, Head, Edge, Trio, Stack, Razor, Iron, Velvet, Blend, NumAmps };
+static const char* const kAmpKeys[NumAmps] = { "glass", "head", "edge", "trio", "stack", "razor", "iron", "velvet", "blend" };
 static constexpr int kNumVox = 7;                                   // amp circuits: glass, head, edge, stack, razor, iron, velvet
-inline int voxOf (int amp) noexcept { return amp < Trio ? amp : amp - 1; }   // TRIO has no circuit of its own
+inline int voxOf (int amp) noexcept { return amp < Trio ? amp : amp - 1; }   // TRIO and BLEND have no circuit of their own
 inline bool isDarkSideAmp (int amp) noexcept { return amp == Stack || amp >= Razor; }   // STACK belongs to both sets
+inline bool isDarkSideOnly (int amp) noexcept { return amp >= Razor; }
 
 struct Params
 {
@@ -379,30 +388,37 @@ inline std::vector<float> roomIR (double sr, float decay, bool hall, uint32_t se
     return out;
 }
 
-// Digital harmonic tail: partials of one root, each decaying a little faster than the one below it. Same formula in the browser version.
-inline std::vector<float> roomIRHarm (double sr, float decay, bool hall, uint32_t seed)
+// SHIMMER: an octave-up pitch shifter for the reverb's feedback loop. Two read taps sweep through a short delay at twice the
+// write speed, each faded in and out with a sine-squared window, half a cycle apart so the fades always sum to one.
+struct OctaveUp
 {
-    const int len = (int) (sr * ((double) decay * 1.15 + 0.1));
-    std::vector<float> out ((size_t) std::max (len, 1), 0.0f);
-    const double root = hall ? 73.4 : 110.0, build = hall ? 0.035 : 0.004, twoPi = 6.283185307179586;
-    for (int k = 1; k <= 32; ++k)
+    void prepare (double sr)
     {
-        const double f = root * k;
-        if (f > 0.45 * sr) break;
-        const double tau = (double) decay / (1.0 + 0.12 * (k - 1)), amp = 1.0 / (double) k;
-        const double phase = twoPi * std::fmod (k * 0.6180339887 + seed * 0.37, 1.0);
-        for (int n = 0; n < len; ++n)
-        {
-            const double t = n / sr;
-            out[(size_t) n] += (float) (amp * std::sin (twoPi * f * t + phase) * std::exp (-6.9 * t / tau) * (1.0 - std::exp (-t / build)));
-        }
+        W = std::max (64, (int) (sr * 0.05));
+        int size = 1; while (size < W + 8) size <<= 1;
+        buf.assign ((size_t) size, 0.0f); mask = size - 1; w = 0; ph = 0;
     }
-    double e = 0;
-    for (auto v : out) e += (double) v * v;
-    const float g = e > 0 ? (float) (1.0 / std::sqrt (e)) : 0.0f;
-    for (auto& v : out) v *= g;
-    return out;
-}
+    void clear() { std::fill (buf.begin(), buf.end(), 0.0f); ph = 0; }
+    float tick (float x) noexcept
+    {
+        buf[(size_t) w] = x;
+        ph += 1.0 / W; if (ph >= 1.0) ph -= 1.0;
+        float out = 0.0f;
+        for (int k = 0; k < 2; ++k)
+        {
+            double p = ph + 0.5 * k; if (p >= 1.0) p -= 1.0;
+            const double d = 1.0 + (W - 2) * (1.0 - p);
+            const double pos = (double) w - d + (double) (mask + 1);
+            const int i0 = (int) pos; const float fr = (float) (pos - i0);
+            const float a = buf[(size_t) (i0 & mask)], b = buf[(size_t) ((i0 + 1) & mask)];
+            const float s = (float) std::sin (kPi * p);
+            out += (a + fr * (b - a)) * s * s;
+        }
+        w = (w + 1) & mask;
+        return out;
+    }
+    std::vector<float> buf; int W = 2400, mask = 0, w = 0; double ph = 0;
+};
 
 //==============================================================================
 struct Voicing
@@ -451,6 +467,7 @@ public:
         srB = baseSampleRate; srF = baseSampleRate * oversampleFactor; osFactor = std::max (1, oversampleFactor);
         slapDelay.prepare ((int) (srF * 1.0) + 16);
         echoL.prepare ((int) (srB * 2.6) + 16); echoR.prepare ((int) (srB * 2.6) + 16);
+        chorusDelay.prepare ((int) (srB * 0.03) + 16);
         tank.prepare (srB);
         springGain = springGainTable (srB);
        #ifdef KAHOL_TEST_BROWSER_CYCLE_LATENCY
@@ -466,7 +483,7 @@ public:
     void reset()
     {
         snapF = snapB = true; subF = subB = 0;
-        slapDelay.clear(); echoL.clear(); echoR.clear(); tank.clear();
+        slapDelay.clear(); echoL.clear(); echoR.clear(); tank.clear(); chorusDelay.clear(); chorusPhase = 0;
         for (auto* q : allFrontFilters()) q->reset();
         for (auto* q : allBackFilters()) q->reset();
         slapPhase = tremPhase = 0; slapCur = echoCur = -1.0f;
@@ -617,8 +634,21 @@ public:
                 x += mSpring * y;
             }
 
-            // ECHO
+            // CHORUS: one delay, two taps swept by the same slow wave a quarter cycle apart, one tap to each side
             float l = x, r = x;
+            if (mChorus > 0.0f)
+            {
+                const float s1 = (float) std::sin (chorusPhase), s2 = (float) std::cos (chorusPhase);
+                const float a = chorusDelay.read ((fChorusBase + fChorusDepth * s1) * (float) srB);
+                const float b = chorusDelay.read ((fChorusBase + fChorusDepth * s2) * (float) srB);
+                l = x + mChorus * fChorusWet * (a - fChorusDry * x);
+                r = x + mChorus * fChorusWet * (b - fChorusDry * x);
+            }
+            chorusDelay.write (x);
+            chorusPhase += 2.0 * kPi * (double) fChorusHz / srB; if (chorusPhase > 2.0 * kPi) chorusPhase -= 2.0 * kPi;
+            x = 0.5f * (l + r);
+
+            // ECHO
             if (mEcho > 0.0f)
             {
                 if (echoCur < 0.0f) echoCur = fEchoTime;
@@ -744,7 +774,8 @@ private:
     void updateFront() noexcept
     {
         float ampT[kNumVox], cabT = tgt.cabBypass ? 0.0f : 1.0f;
-        for (int a = 0; a < kNumVox; ++a) ampT[a] = tgt.amp == Trio ? (a < 3 ? 1.0f : 0.0f) : (voxOf (tgt.amp) == a ? 1.0f : 0.0f);
+        for (int a = 0; a < kNumVox; ++a)
+            ampT[a] = tgt.amp == Trio ? (a < 3 ? 1.0f : 0.0f) : tgt.amp == Blend ? (a >= 4 ? 1.0f : 0.0f) : (voxOf (tgt.amp) == a ? 1.0f : 0.0f);
         bool moving = smooth (cfF, cbF, alphaF, snapF);
         for (int a = 0; a < kNumVox; ++a)
         {
@@ -754,6 +785,9 @@ private:
         const float trioT = tgt.amp == Trio ? 1.0f : 0.0f;
         if (snapF || std::fabs (trioT - trioMix) < 1.0e-4f) { if (std::fabs (trioMix - trioT) > 0.0f) { trioMix = trioT; moving = true; } }
         else { trioMix += alphaF * (trioT - trioMix); moving = true; }
+        const float blendT = tgt.amp == Blend ? 1.0f : 0.0f;
+        if (snapF || std::fabs (blendT - blendMix) < 1.0e-4f) { if (std::fabs (blendMix - blendT) > 0.0f) { blendMix = blendT; moving = true; } }
+        else { blendMix += alphaF * (blendT - blendMix); moving = true; }
         if (snapF || std::fabs (cabT - bCab) < 1.0e-4f) { if (std::fabs (bCab - cabT) > 0.0f) { bCab = cabT; moving = true; } }
         else { bCab += alphaF * (cabT - bCab); moving = true; }
 
@@ -825,7 +859,8 @@ private:
         {
             AmpState& s = amp[a]; const Voicing& V = kVox[a];
             const float trio = a == Glass ? p[trioGlass] : (a == Head ? p[trioHead] : p[trioEdge]);
-            s.level = a < 3 ? ampSel[a] * lerp (1.0f, trio * 0.58f, trioMix) : ampSel[a];
+            const float blend = a == 4 ? p[blendRazor] : (a == 5 ? p[blendIron] : p[blendVelvet]);
+            s.level = a < 3 ? ampSel[a] * lerp (1.0f, trio * 0.58f, trioMix) : (a >= 4 ? ampSel[a] * lerp (1.0f, blend * 0.58f, blendMix) : ampSel[a]);
             if (s.level <= 1.0e-6f && ! first) continue;
 
             float pre = 1, pow = 1, brightDb = 0, bassDb = 0, midDb = 0, trebDb = 0, deepDb = 0, presDb = 0, scoopDb = V.scoopDb, midF = V.midF, hpF = V.hp, comp = 1;
@@ -977,6 +1012,12 @@ private:
             if (first) springSend.set (Biquad::HP, sr, 180.0, -3.0);
         }
 
+        // CHORUS: a 7 ms centre delay swept by up to 5 ms. At full MIX the wet taps replace half of the dry signal.
+        mChorus = b[chorusOn];
+        fChorusHz = expo (0.1f, 4.0f, p[chorusRate]);
+        fChorusBase = 0.007f; fChorusDepth = lerp (0.0005f, 0.005f, p[chorusDepth]);
+        fChorusWet = p[chorusMix]; fChorusDry = 0.5f;
+
         // ECHO
         {
             const bool wasOff = mEcho <= 0.0f;
@@ -1004,7 +1045,7 @@ private:
     double srB = 48000, srF = 48000;
     Params tgt;
     float cfF[NF] {}, cbF[NB] {}, cfB[NF] {}, cbB[NB] {};
-    float ampSel[kNumVox] { 1, 0, 0, 0 }, trioMix = 0, bCab = 1;
+    float ampSel[kNumVox] { 1, 0, 0, 0 }, trioMix = 0, blendMix = 0, bCab = 1;
     float alphaF = 1, alphaB = 1, echoSlew = 1, slapSlew = 1;
     bool snapF = true, snapB = true;
     int subF = 0, subB = 0, osFactor = 1, sweepTick = 0;
@@ -1026,8 +1067,10 @@ private:
 
     // back
     Biquad compDet, tremLo, tremHi, springSend, qSpringTone, echoLPL, echoLPR;
-    Delay echoL, echoR;
+    Delay echoL, echoR, chorusDelay;
     SpringTank tank;
+    double chorusPhase = 0;
+    float mChorus = 0, fChorusHz = 0.5f, fChorusBase = 0.007f, fChorusDepth = 0.002f, fChorusWet = 0, fChorusDry = 0.5f;
     std::vector<float> springGain;
     double tremPhase = 0;
     float echoCur = -1;
@@ -1068,12 +1111,35 @@ inline const std::vector<Preset>& presets()
         { "Amber Touch", Glass, { { amberGain, .3f }, { springMix, .28f } }, { { amberOn, true } } },
         { "Open Drive", Head, { { duoGain, .42f }, { duoTone, .55f }, { springMix, .2f } }, { { duoOn, true }, { duoOpen, true } } },
         { "Tremolo Clean", Glass, { { glassVol, .45f }, { glassBass, .4f }, { glassTreble, .5f }, { tremSpeed, .45f }, { tremDepth, .8f }, { ampLevel, .6f } }, { { tremOn, true }, { springOn, false } } },
+        // Ori's own sounds, made the factory standard
+        { "Big and Dirty Lead", Stack, { { stackGain, 0.550f }, { stackMid, 0.680f }, { stackTreble, 0.500f }, { stackPres, 0.450f }, { cabPos, 0.450f }, { echoTime, 0.623f }, { echoFb, 0.453f }, { echoMix, 0.160f }, { roomMix, 0.189f }, { roomDecay, 0.300f } },
+            { { liftOn, true }, { liftGrit, true }, { amberOn, true }, { duoOn, true }, { stackLead, true }, { compOn, true }, { springOn, false }, { echoOn, true }, { echoPing, true }, { roomOn, true } } },
+        { "Low Gain Lead", Head, { { amberGain, 0.400f }, { duoGain, 0.350f }, { duoTone, 0.550f }, { headGain, 0.600f }, { headMid, 0.620f }, { headMaster, 0.600f }, { ampLevel, 0.330f }, { cabPos, 0.450f }, { echoTime, 0.620f }, { echoMix, 0.220f } },
+            { { liftOn, true }, { liftGrit, true }, { amberOn, true }, { duoOn, true }, { headBoost, true }, { compOn, true }, { echoOn, true }, { roomOn, true } } },
+        { "Classic Rock Lead", Stack, { { stackGain, 0.597f }, { stackBass, 0.606f }, { stackMid, 0.600f }, { stackTreble, 0.599f }, { stackPres, 0.550f }, { roomMix, 0.265f }, { roomDecay, 0.450f } },
+            { { liftOn, true }, { amberOn, true }, { duoOn, true }, { duoOpen, true }, { compOn, true }, { roomOn, true } } },
+        { "TRI Clean", Trio, { { glassVol, 0.430f }, { glassBass, 0.412f }, { glassTreble, 0.644f }, { headGain, 0.222f }, { headBass, 0.377f }, { headMid, 0.459f }, { headTreble, 0.631f }, { headMaster, 0.911f }, { edgeGain, 0.276f }, { edgeBass, 0.318f }, { edgeMid, 0.286f }, { edgeTreble, 0.583f }, { edgePres, 0.298f }, { edgeMaster, 0.719f }, { trioGlass, 0.485f }, { trioHead, 0.739f }, { trioEdge, 0.479f }, { springMix, 0.320f }, { roomDecay, 0.182f } },
+            { { liftOn, true }, { glassBright, false }, { headBright, true }, { compOn, true }, { roomOn, true } } },
+        { "Trio Clean", Trio, { { glassTreble, 0.639f }, { trioGlass, 0.516f }, { trioEdge, 0.551f }, { cabPos, 0.477f }, { cabDist, 0.210f }, { springMix, 0.320f } },
+            { { compOn, true }, { tremHarm, false }, { roomOn, true } } },
+        { "My Rhythm", Edge, { { edgeGain, 0.496f }, { edgeBass, 0.343f }, { edgeMid, 0.263f }, { edgeMaster, 0.673f }, { cabPos, 0.000f }, { cabDist, 1.000f }, { compAmt, 0.685f }, { compLevel, 0.406f }, { springMix, 0.220f } },
+            { { edgeBright, true }, { compOn, true } } },
+        { "Dry Crunch", Stack, { { slapTime, 0.075f }, { stackGain, 0.705f }, { stackBass, 0.587f }, { stackMid, 0.530f }, { stackTreble, 0.640f }, { stackPres, 0.985f }, { stackMaster, 0.310f }, { compAmt, 0.609f }, { compLevel, 0.484f }, { tremDepth, 0.841f }, { roomMix, 0.140f }, { roomDecay, 0.150f } },
+            { { liftOn, true }, { liftGrit, true }, { amberOn, true }, { duoOn, true }, { stackTight, true }, { compOn, true }, { tremHarm, false }, { springOn, false } } },
         // Dark Side amps
         { "Razor Rhythm", Razor, { { razorGain, .6f }, { razorMid, .55f }, { razorPres, .55f }, { liftLevel, .3f }, { roomMix, .12f }, { roomDecay, .15f } },
                                  { { liftOn, true }, { springOn, false }, { roomOn, true } } },
         { "Iron Wall", Iron, { { ironGain, .65f }, { ironBass, .58f }, { ironTreble, .58f } }, { { springOn, false } } },
         { "Velvet Lead", Velvet, { { velvetGain, .6f }, { velvetMid, .65f }, { echoTime, .58f }, { echoFb, .32f }, { echoMix, .2f }, { roomMix, .2f }, { roomDecay, .45f } },
-                                 { { velvetLong, true }, { springOn, false }, { echoOn, true }, { roomOn, true } } }
+                                 { { velvetLong, true }, { springOn, false }, { echoOn, true }, { roomOn, true } } },
+        { "Razor Chug", Razor, { { razorGain, .75f }, { razorBass, .56f }, { razorMid, .45f }, { razorTreble, .58f }, { razorPres, .55f } }, { { springOn, false } } },
+        { "Razor Lead", Razor, { { razorGain, .68f }, { razorMid, .64f }, { razorTreble, .52f }, { echoTime, .55f }, { echoFb, .3f }, { echoMix, .18f }, { roomMix, .18f }, { roomDecay, .35f } },
+                               { { razorBright, true }, { springOn, false }, { echoOn, true }, { roomOn, true } } },
+        { "Iron Sludge", Iron, { { ironGain, .82f }, { ironBass, .62f }, { ironMid, .4f }, { ironTreble, .5f }, { roomMix, .12f }, { roomDecay, .3f } }, { { springOn, false }, { roomOn, true } } },
+        { "Velvet Crunch", Velvet, { { velvetGain, .3f }, { velvetMid, .58f }, { velvetTreble, .55f }, { roomMix, .15f }, { roomDecay, .25f } }, { { springOn, false }, { roomOn, true } } },
+        { "Dark Blend", Blend, { { razorGain, .6f }, { ironGain, .6f }, { velvetGain, .55f }, { roomMix, .12f }, { roomDecay, .2f } }, { { springOn, false }, { roomOn, true } } },
+        { "Shimmer Lead", Velvet, { { velvetGain, .62f }, { velvetMid, .62f }, { echoTime, .6f }, { echoFb, .35f }, { echoMix, .2f }, { roomMix, .32f }, { roomDecay, .65f } },
+                                  { { velvetLong, true }, { springOn, false }, { echoOn, true }, { echoPing, true }, { roomOn, true }, { roomHall, true }, { roomShimmer, true } } }
     };
     return list;
 }
@@ -1141,6 +1207,7 @@ inline void formatValue (Fmt fmt, float v, char* out, size_t n)
         case FmtSlapMs:  std::snprintf (out, n, "%d ms", (int) std::lround (lerp (40.0f, 450.0f, v))); break;
         case FmtEchoMs:  std::snprintf (out, n, "%d ms", (int) std::lround (expo (60.0f, 1200.0f, v))); break;
         case FmtHz:      std::snprintf (out, n, "%.1f Hz", (double) expo (0.6f, 9.0f, v)); break;
+        case FmtChorusHz: std::snprintf (out, n, "%.2f Hz", (double) expo (0.1f, 4.0f, v)); break;
         case FmtRoomS:   std::snprintf (out, n, "%.1f s", (double) lerp (0.6f, 4.5f, v)); break;
         case FmtGate:    if (v < 0.01f) std::snprintf (out, n, "OFF"); else std::snprintf (out, n, "%.1f", (double) (v * 10.0f)); break;
         case Fmt10:

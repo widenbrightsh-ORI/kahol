@@ -8,8 +8,8 @@ juce::String prettyName (const char* key)
 {
     static const std::pair<const char*, const char*> groups[] = {
         { "in", "Input" }, { "out", "Output" }, { "lift", "Lift" }, { "sweep", "Sweep" }, { "amber", "Amber" }, { "duo", "Duo" },
-        { "slap", "Slap" }, { "glass", "Glass" }, { "head", "Headroom" }, { "edge", "Edge" }, { "stack", "Stack" }, { "razor", "Razor" }, { "iron", "Iron" }, { "velvet", "Velvet" }, { "trio", "Trio" }, { "amp", "Amp" },
-        { "cab", "Mic" }, { "comp", "Squeeze" }, { "trem", "Sway" }, { "spring", "Spring" }, { "echo", "Echo" }, { "room", "Room" }
+        { "slap", "Slap" }, { "glass", "Glass" }, { "head", "Headroom" }, { "edge", "Edge" }, { "stack", "Stack" }, { "razor", "Razor" }, { "iron", "Iron" }, { "velvet", "Velvet" }, { "blend", "Blend" }, { "trio", "Trio" }, { "amp", "Amp" },
+        { "cab", "Mic" }, { "comp", "Squeeze" }, { "trem", "Sway" }, { "chorus", "Chorus" }, { "spring", "Spring" }, { "echo", "Echo" }, { "room", "Room" }
     };
     const auto k = juce::String (key);
     const auto group = k.upToFirstOccurrenceOf (".", false, false);
@@ -52,7 +52,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout KaholProcessor::createLayout
     }
 
     params.push_back (std::make_unique<juce::AudioParameterChoice> (
-        juce::ParameterID { "amp_sel", 1 }, "Amp", juce::StringArray { "GLASS", "HEADROOM", "EDGE", "TRIO", "STACK", "RAZOR", "IRON", "VELVET" }, first.amp));
+        juce::ParameterID { "amp_sel", 1 }, "Amp", juce::StringArray { "GLASS", "HEADROOM", "EDGE", "TRIO", "STACK", "RAZOR", "IRON", "VELVET", "BLEND" }, first.amp));
 
     return { params.begin(), params.end() };
 }
@@ -121,6 +121,14 @@ void KaholProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     roomConv.prepare ({ sampleRate, (juce::uint32) maxBlock, 2 });
     cabConv.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
     roomConv.reset(); cabConv.reset();
+    for (int c = 0; c < 2; ++c)
+    {
+        shimUp[c].prepare (sampleRate);
+        shimHP[c].set (kahol::Biquad::HP, sampleRate, 180.0, -3.0);
+        shimLP[c].set (kahol::Biquad::LP, sampleRate, 6000.0, -3.0);
+        shimQueue[c].assign ((size_t) maxBlock, 0.0f);
+    }
+    resetShimmer();
     roomActive = false;
 
     prepared = true;
@@ -190,7 +198,7 @@ void KaholProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         const float amount = rig.roomAmount();
         if (amount > 0.0f)
         {
-            if (! roomActive) { roomConv.reset(); preL.clear(); preR.clear(); roomActive = true; }
+            if (! roomActive) { roomConv.reset(); preL.clear(); preR.clear(); resetShimmer(); roomActive = true; }
             const float pre = juce::jmax (1.0f, rig.roomPreSeconds() * (float) sr), wet = amount * rig.roomWetGain();
             float* wl = wetBuf.getWritePointer (0);
             float* wr = wetBuf.getWritePointer (1);
@@ -199,10 +207,34 @@ void KaholProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
                 wl[i] = preL.read (pre); preL.write (L[i]);
                 wr[i] = preR.read (pre); preR.write (R[i]);
             }
+            // SHIMMER: the reverb's own tail, an octave up, goes back into the reverb, so each pass rises another octave.
+            // The loop runs one block late (a fixed queue of maxBlock samples), which only adds a few ms of pre-delay to each pass.
+            const float shim = p.b[kahol::roomShimmer] ? 1.0f : 0.0f;
+            shimMix += (shim - shimMix) * juce::jmin (1.0f, (float) n / (0.05f * (float) sr));
+            if (shimMix > 1.0e-3f)
+                for (int i = 0; i < n; ++i)
+                {
+                    wl[i] += shimMix * shimQueue[0][(size_t) shimRead];
+                    wr[i] += shimMix * shimQueue[1][(size_t) shimRead];
+                    if (++shimRead >= maxBlock) shimRead = 0;
+                }
             float* wetChannels[2] = { wl, wr };
             juce::dsp::AudioBlock<float> wetBlock (wetChannels, 2, (size_t) n);
             juce::dsp::ProcessContextReplacing<float> context (wetBlock);
             roomConv.process (context);
+            if (shimMix > 1.0e-3f)
+            {
+                const float fb = kahol::lerp (0.6f, 0.9f, p.f[kahol::roomDecay]);
+                for (int i = 0; i < n; ++i)
+                {
+                    const float a = (float) shimLP[0].tick (shimHP[0].tick (shimUp[0].tick (wl[i])));
+                    const float b = (float) shimLP[1].tick (shimHP[1].tick (shimUp[1].tick (wr[i])));
+                    shimQueue[0][(size_t) shimWrite] = std::tanh (fb * b);   // crossed over, for a wider tail
+                    shimQueue[1][(size_t) shimWrite] = std::tanh (fb * a);
+                    if (++shimWrite >= maxBlock) shimWrite = 0;
+                }
+            }
+            else if (shimRead != shimWrite || shimMix > 0.0f) { resetShimmer(); shimMix = 0.0f; }
             for (int i = 0; i < n; ++i) { L[i] += wet * wl[i]; R[i] += wet * wr[i]; }
         }
         else
@@ -241,8 +273,8 @@ void KaholProcessor::refreshRoomIR (bool force)
     if (! prepared) return;
 
     const float decayKnob = fp[kahol::roomDecay]->load();
-    const bool hall = bp[kahol::roomHall]->load() > 0.5f, harm = bp[kahol::roomHarm]->load() > 0.5f;
-    const int key = (int) std::lround (decayKnob * 200.0f) + (hall ? 1000 : 0) + (harm ? 2000 : 0) + (int) std::lround (sr) * 4;
+    const bool hall = bp[kahol::roomHall]->load() > 0.5f;
+    const int key = (int) std::lround (decayKnob * 200.0f) + (hall ? 1000 : 0) + (int) std::lround (sr) * 4;
 
     const juce::ScopedLock lock (irLock);
     if (! force)
@@ -252,8 +284,8 @@ void KaholProcessor::refreshRoomIR (bool force)
     }
 
     const float decay = kahol::lerp (0.6f, 4.5f, decayKnob);
-    const auto left  = harm ? kahol::roomIRHarm (sr, decay, hall, 11) : kahol::roomIR (sr, decay, hall, 11);
-    const auto right = harm ? kahol::roomIRHarm (sr, decay, hall, 23) : kahol::roomIR (sr, decay, hall, 23);
+    const auto left  = kahol::roomIR (sr, decay, hall, 11);
+    const auto right = kahol::roomIR (sr, decay, hall, 23);
     juce::AudioBuffer<float> ir (2, (int) left.size());
     ir.copyFrom (0, 0, left.data(), (int) left.size());
     ir.copyFrom (1, 0, right.data(), (int) right.size());
@@ -357,6 +389,7 @@ std::unique_ptr<juce::XmlElement> KaholProcessor::soundToXml (const Sound& sound
     xml->setAttribute ("version", 1);
     xml->setAttribute ("name", sound.name);
     xml->setAttribute ("amp", kahol::kAmpKeys[juce::jlimit (0, kahol::NumAmps - 1, sound.p.amp)]);
+    if (sound.darkSide) xml->setAttribute ("set", "darkside");
     for (int i = 0; i < kahol::NF; ++i) xml->setAttribute (paramId (kahol::kFloats[i].key), (double) sound.p.f[i]);
     for (int i = 0; i < kahol::NB; ++i) xml->setAttribute (paramId (kahol::kBools[i].key), sound.p.b[i] ? 1 : 0);
     return xml;
@@ -371,6 +404,8 @@ bool KaholProcessor::soundFromXml (const juce::XmlElement& xml, Sound& sound)
     const auto amp = xml.getStringAttribute ("amp");
     for (int a = 0; a < kahol::NumAmps; ++a)
         if (amp == kahol::kAmpKeys[a]) sound.p.amp = a;
+    // files from before the sets belong to the normal set, unless their amp exists only on the Dark Side
+    sound.darkSide = xml.hasAttribute ("set") ? xml.getStringAttribute ("set") == "darkside" : kahol::isDarkSideOnly (sound.p.amp);
     for (int i = 0; i < kahol::NF; ++i)
     {
         const auto id = paramId (kahol::kFloats[i].key);
@@ -386,11 +421,19 @@ bool KaholProcessor::soundFromXml (const juce::XmlElement& xml, Sound& sound)
     return true;
 }
 
-juce::StringArray KaholProcessor::getUserPresetNames() const
+juce::StringArray KaholProcessor::getUserPresetNames (int set) const
 {
     juce::StringArray names;
     for (const auto& f : dataFolder().getChildFile ("Presets").findChildFiles (juce::File::findFiles, false, "*.kahol"))
+    {
+        if (set >= 0)
+        {
+            Sound sound;
+            const auto xml = juce::parseXML (f);
+            if (xml == nullptr || ! soundFromXml (*xml, sound) || (sound.darkSide ? 1 : 0) != set) continue;
+        }
         names.add (f.getFileNameWithoutExtension());
+    }
     names.sortNatural();
     return names;
 }
@@ -403,6 +446,7 @@ bool KaholProcessor::saveUserPreset (const juce::String& name)
     Sound sound;
     sound.p = readParams();
     sound.name = file.getFileNameWithoutExtension();
+    sound.darkSide = getSoundSet() == 1;
     if (! soundToXml (sound)->writeTo (file)) return false;
 
     setCurrent (sound.name, true, -1, activeSlot.load());
@@ -469,13 +513,17 @@ bool KaholProcessor::deleteUserPreset (const juce::String& name)
 // Board
 KaholProcessor::Sound KaholProcessor::factorySlot (int slot)
 {
-    // a fresh board: bank A runs from clean to heavy, bank B holds the sounds that answer to how hard you pick
-    static const char* const order[numSlots * numBanks] = {
-        "Glass Clean", "Trio Wide", "Edge Rhythm", "Slow Burn Lead", "Stack Crunch", "Wall of Rhythm", "Hot Rod Lead", "Drift",
-        "Edge of Breakup", "Glass Breakup", "Lift Push", "Amber Touch", "Open Drive", "Tremolo Clean", "Sweep Funk", "Slap Shuffle" };
+    // a fresh board: bank A runs from clean to heavy, bank B holds the sounds that answer to how hard you pick.
+    // The Dark Side board: bank A the three high-gain amps from rhythm to lead, bank B the STACK sounds and one free slot.
+    static const char* const order[numSlots * numBanks * numSets] = {
+        "TRI Clean", "Trio Wide", "Edge Rhythm", "Low Gain Lead", "Dry Crunch", "Wall of Rhythm", "Big and Dirty Lead", "Drift",
+        "Edge of Breakup", "Glass Breakup", "Lift Push", "Amber Touch", "Open Drive", "Tremolo Clean", "Sweep Funk", "Slap Shuffle",
+        "Razor Rhythm", "Razor Chug", "Iron Wall", "Iron Sludge", "Velvet Crunch", "Velvet Lead", "Dark Blend", "Shimmer Lead",
+        "Razor Lead", "Stack Crunch", "Wall of Rhythm", "Hot Rod Lead", "Dry Crunch", "Big and Dirty Lead", "Classic Rock Lead", "" };
     Sound sound;
+    sound.darkSide = slot >= numSlots * numBanks;
     for (const auto& pr : kahol::presets())
-        if (juce::String (pr.name) == order[juce::jlimit (0, numSlots * numBanks - 1, slot)])
+        if (juce::String (pr.name) == order[juce::jlimit (0, numSlots * numBanks * numSets - 1, slot)])
         {
             sound.p = kahol::applyPreset (pr, kahol::Params());
             sound.name = pr.name;
@@ -486,7 +534,7 @@ KaholProcessor::Sound KaholProcessor::factorySlot (int slot)
 
 void KaholProcessor::reloadBoard()
 {
-    std::array<Sound, numSlots * numBanks> fresh;
+    std::array<Sound, numSlots * numBanks * numSets> fresh;
     for (int i = 0; i < (int) fresh.size(); ++i) fresh[(size_t) i] = factorySlot (i);
 
     // slots are numbered straight through the banks; files from before there were banks hold bank A only
@@ -517,19 +565,19 @@ void KaholProcessor::setBank (int index)
 int KaholProcessor::getActiveSlot() const
 {
     const int slot = activeSlot.load();
-    return slot >= 0 && slot / numSlots == bank.load() ? slot % numSlots : -1;
+    return slot >= 0 && slot / numSlots == getSoundSet() * numBanks + bank.load() ? slot % numSlots : -1;
 }
 
 juce::String KaholProcessor::getSlotName (int slot) const
 {
     const juce::ScopedLock lock (irLock);
-    return slot >= 0 && slot < numSlots ? board[(size_t) (bank.load() * numSlots + slot)].name : juce::String();
+    return slot >= 0 && slot < numSlots ? board[(size_t) ((getSoundSet() * numBanks + bank.load()) * numSlots + slot)].name : juce::String();
 }
 
 void KaholProcessor::loadSlot (int slot)
 {
     if (slot < 0 || slot >= numSlots) return;
-    const int index = bank.load() * numSlots + slot;
+    const int index = (getSoundSet() * numBanks + bank.load()) * numSlots + slot;
     Sound sound;
     {
         const juce::ScopedLock lock (irLock);
@@ -551,7 +599,7 @@ void KaholProcessor::loadSlot (int slot)
 void KaholProcessor::storeSlot (int slot)
 {
     if (slot < 0 || slot >= numSlots) return;
-    const int index = bank.load() * numSlots + slot;
+    const int index = (getSoundSet() * numBanks + bank.load()) * numSlots + slot;
 
     Sound sound;
     sound.p = readParams();
@@ -559,6 +607,7 @@ void KaholProcessor::storeSlot (int slot)
     if (sound.name.isEmpty()) sound.name = "Sound " + juce::String::charToString ((juce::juce_wchar) ('A' + bank.load())) + juce::String (slot + 1);
     sound.user = true;
     sound.valid = true;
+    sound.darkSide = getSoundSet() == 1;
 
     juce::XmlElement xml ("KAHOLBOARD");
     xml.setAttribute ("version", 2);

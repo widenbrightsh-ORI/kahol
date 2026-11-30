@@ -37,7 +37,8 @@ Palette darkSidePalette()
     p.ink = juce::Colour (0xffe6e8eb);      p.ink2 = juce::Colour (0xff9aa1a9);          p.ink3 = juce::Colour (0xff5d646d);
     p.hairline = juce::Colour (0xff353a41); p.accent = juce::Colour (0xffe0792b);        p.onAccent = juce::Colour (0xff1a1000);
     p.control = juce::Colour (0xff272b31);  p.controlHover = juce::Colour (0xff31363d);
-    p.chip = juce::Colour (0xff2c3036);     p.chipText = p.ink;                          p.chipText2 = p.ink2;
+    // the selected side of a switch or tab is lit in the accent, so it reads at a glance against the steel
+    p.chip = p.accent;                      p.chipText = juce::Colour (0xff1a1000);      p.chipText2 = juce::Colour (0xff3a2208);
     p.idle = p.ink2;
     p.knob = juce::Colour (0xff3a3f46);     p.knobEdge = juce::Colours::white.withAlpha (0.10f);
     p.hot = juce::Colour (0xffff5a4e);      p.good = juce::Colour (0xff6fcf7a);
@@ -840,7 +841,8 @@ const std::vector<GuideSection>& guideSections()
             { "Dark Side", "The Dark Side look (click the KAHOL logo) brings its own amp list: STACK and three high-gain amps. Sounds made with any amp load in either look." },
             { "RAZOR", "120 W head, 4x12 closed back. Modern, tight high gain for fast, palm-muted riffs. TIGHT cuts the lows ahead of the gain stages, BRIGHT opens the top at lower gain. Key R." },
             { "IRON", "150 W head, 4x12 closed back. Heavy, saturated and deep. SCOOP is the deep mid cut of the classic heavy sound; FLAT keeps the mids for a thicker rhythm. DEEP adds weight to the low end. Key I." },
-            { "VELVET", "50 W, 2x12 closed back. A singing lead amp: mid-forward, smooth on top, and the notes bloom and hold. LONG adds sustain, WARM rounds off the top. Key V." } } },
+            { "VELVET", "50 W, 2x12 closed back. A singing lead amp: mid-forward, smooth on top, and the notes bloom and hold. LONG adds sustain, WARM rounds off the top. Key V." },
+            { "BLEND", "RAZOR, IRON and VELVET at once, each with the settings from its own tab, balanced like faders on a mixer. Key B." } } },
         { "Pedals, before the amp", 1, {
             { "LIFT", "Clean boost of up to 20 dB that pushes the amp harder. GRIT adds a little hair of its own." },
             { "SWEEP", "Envelope filter: an auto-wah that opens with every pick stroke. SENS sets how easily, PEAK how sharp, and the switches choose direction, speed and range." },
@@ -854,9 +856,10 @@ const std::vector<GuideSection>& guideSections()
         { "Effects, after the microphone", 1, {
             { "SQUEEZE", "Compressor. Evens out the dynamics and adds sustain. It also hides some of the touch response, so go easy on it with edge-of-breakup sounds." },
             { "SWAY", "Tremolo. AMP is the classic volume wobble; HARMONIC moves the lows and highs against each other for a softer swirl." },
+            { "CHORUS", "Stereo chorus: two copies of the sound, slightly delayed and gently detuned, one to each side. RATE is the speed of the sweep, DEPTH how far it detunes." },
             { "SPRING", "Spring reverb in the style of the sixties combos." },
             { "ECHO", "Clean delay. PING bounces the repeats between left and right." },
-            { "ROOM", "Studio reverb, PLATE or HALL." } } },
+            { "ROOM", "Studio reverb, PLATE or HALL. SHIM (shimmer) feeds the tail back through an octave up, so it rises into a bright, ringing pad. DECAY sets how long it keeps climbing." } } },
         { "Sounds, board and banks", 0, {
             { "Sounds", "The list holds the built-in sounds and your own. Save stores everything except INPUT and OUTPUT under a name." },
             { "Board", "Eight buttons for the sounds you switch between. Click one to load it. To put the current sound on a button, press Store and then the button, or hold the button down." },
@@ -1176,7 +1179,7 @@ struct AmpDef
     std::vector<int> knobs, switches;
 };
 
-constexpr int numAmpTabs = 8;
+constexpr int numAmpTabs = 9;
 const AmpDef ampDefs[numAmpTabs] = {
     { Glass,  AmpDef::normal,   "GLASS",    "40 W / 1x15",        "1x15 OPEN",      0xff1f6ccf, 0xff0a3a8c, 0x29aad7ff, { glassVol, glassBass, glassTreble }, { glassBright } },
     { Head,   AmpDef::normal,   "HEADROOM", "100 W / 2x12",       "2x12 CLOSED",    0xff353a94, 0xff14184a, 0x2eb0a8ff, { headGain, headBass, headMid, headTreble, headMaster }, { headBright, headDeep, headBoost } },
@@ -1185,7 +1188,8 @@ const AmpDef ampDefs[numAmpTabs] = {
     { Trio,   AmpDef::normal,   "TRIO",     "3 AMPS IN PARALLEL", "3 MATCHED CABS", 0xff16676d, 0xff09383e, 0x2496eee0, { trioGlass, trioHead, trioEdge }, {} },
     { Razor,  AmpDef::darkSide, "RAZOR",    "120 W / 4x12",       "4x12 CLOSED",    0xff56606b, 0xff1d2228, 0x26ffb070, { razorGain, razorBass, razorMid, razorTreble, razorPres, razorMaster }, { razorTight, razorBright } },
     { Iron,   AmpDef::darkSide, "IRON",     "150 W / 4x12",       "4x12 DEEP",      0xff4a3b33, 0xff17110e, 0x26ff8a4a, { ironGain, ironBass, ironMid, ironTreble, ironPres, ironMaster }, { ironScoop, ironDeep } },
-    { Velvet, AmpDef::darkSide, "VELVET",   "50 W / 2x12",        "2x12 CLOSED",    0xff6a3a5e, 0xff2a1226, 0x26ffb8d8, { velvetGain, velvetBass, velvetMid, velvetTreble, velvetPres, velvetMaster }, { velvetLong, velvetWarm } }
+    { Velvet, AmpDef::darkSide, "VELVET",   "50 W / 2x12",        "2x12 CLOSED",    0xff6a3a5e, 0xff2a1226, 0x26ffb8d8, { velvetGain, velvetBass, velvetMid, velvetTreble, velvetPres, velvetMaster }, { velvetLong, velvetWarm } },
+    { Blend,  AmpDef::darkSide, "BLEND",    "3 AMPS IN PARALLEL", "3 MATCHED CABS", 0xff5a4636, 0xff1e1712, 0x26ffa060, { blendRazor, blendIron, blendVelvet }, {} }
 };
 
 // The coloured tile of one amp: its name, its controls, and the output level at the far edge.
@@ -1352,12 +1356,13 @@ public:
             { "DUO",   duoOn,   { duoGain, duoTone, duoLevel }, { duoOpen } },
             { "SLAP",  slapOn,  { slapTime, slapFb, slapBlend }, {} }
         };
-        static const ModuleDef post[5] = {
+        static const ModuleDef post[6] = {
             { "SQUEEZE", compOn,   { compAmt, compLevel }, {} },
             { "SWAY",    tremOn,   { tremSpeed, tremDepth }, { tremHarm } },
+            { "CHORUS",  chorusOn, { chorusRate, chorusDepth, chorusMix }, {} },
             { "SPRING",  springOn, { springMix, springTone, springDecay }, {} },
             { "ECHO",    echoOn,   { echoTime, echoFb, echoTone, echoMix }, { echoPing } },
-            { "ROOM",    roomOn,   { roomMix, roomDecay }, { roomHall, roomHarm } }
+            { "ROOM",    roomOn,   { roomMix, roomDecay }, { roomHall, roomShimmer } }
         };
         for (auto& d : pre)
         {
@@ -1564,7 +1569,7 @@ public:
         // amps by their first letter. The second character of each pair is the same key with the keyboard set to Hebrew.
         static const struct { juce::juce_wchar latin, hebrew; int amp; } ampKeys[] = {
             { 'g', 0x05e2, Glass }, { 'h', 0x05d9, Head }, { 'e', 0x05e7, Edge }, { 's', 0x05d3, Stack }, { 't', 0x05d0, Trio },
-            { 'r', 0x05e8, Razor }, { 'i', 0x05df, Iron }, { 'v', 0x05d4, Velvet } };
+            { 'r', 0x05e8, Razor }, { 'i', 0x05df, Iron }, { 'v', 0x05d4, Velvet }, { 'b', 0x05e0, Blend } };
         const auto lower = juce::CharacterFunctions::toLowerCase (c);
         for (const auto& k : ampKeys)
             if (lower == k.latin || c == k.hebrew)
@@ -1686,7 +1691,15 @@ public:
 
         g.setColour (pal.ink);
         g.setFont (uiFont (34.0f, Weight::bold, -0.02f));
-        g.drawText ("KAHOL", juce::Rectangle<int> (left, 0, 140, headerHeight), juce::Justification::centredLeft, false);
+        if (themeMode == 3)
+        {
+            g.drawText ("KAHOL", juce::Rectangle<int> (left, -7, 140, headerHeight), juce::Justification::centredLeft, false);
+            g.setColour (pal.accent);
+            g.setFont (uiFont (11.0f, Weight::bold, 0.32f));
+            g.drawText ("DARK SIDE", juce::Rectangle<int> (left + 2, 52, 136, 14), juce::Justification::centredLeft, false);
+        }
+        else
+            g.drawText ("KAHOL", juce::Rectangle<int> (left, 0, 140, headerHeight), juce::Justification::centredLeft, false);
         g.setColour (pal.hairline);
         g.fillRect (juce::Rectangle<float> ((float) left, (float) headerHeight - 0.5f, (float) width, 1.0f));
 
@@ -1805,8 +1818,14 @@ private:
     {
         presetBox.clear (juce::dontSendNotification);
         int id = 1;
-        for (auto& pr : kahol::presets()) presetBox.addItem (pr.name, id++);
-        userNames = processor.getUserPresetNames();
+        // each look lists its own set: Dark Side the sounds on its amps (STACK is in both), the other looks the rest
+        const bool darkSet = processor.getSoundSet() == 1;
+        for (auto& pr : kahol::presets())
+        {
+            if (darkSet ? isDarkSideAmp (pr.amp) : ! isDarkSideOnly (pr.amp)) presetBox.addItem (pr.name, id);
+            ++id;
+        }
+        userNames = processor.getUserPresetNames (processor.getSoundSet());
         if (! userNames.isEmpty())
         {
             presetBox.addSeparator();
@@ -1999,6 +2018,7 @@ private:
         pal = themeMode == 3 ? darkSidePalette() : dark ? darkPalette() : lightPalette();
         look.apply (pal);
         layoutTabs();
+        rebuildPresetList();
         nameEditor.applyColourToAllText (pal.ink);
         if (guide.isVisible()) guide.refresh();
         if (auto* parent = getParentComponent())
