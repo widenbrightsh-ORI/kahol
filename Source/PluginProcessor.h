@@ -54,6 +54,10 @@ public:
     // Sounds and the board come in two sets: the normal looks and Dark Side. The set that shows follows the look.
     static constexpr int numSets = 2;
     int getSoundSet() const                                 { return uiTheme.load() == 3 ? 1 : 0; }
+    // Changes the look. Crossing into or out of Dark Side keeps the sound you leave on that side and brings back the one
+    // you last left on the other side (the first slot of its bank A the first time). Message thread only.
+    void setLook (int theme);
+    void toggleDarkSide()                                   { setLook (uiTheme.load() == 3 ? normalLook : 3); }
     juce::StringArray getUserPresetNames (int set = -1) const;   // -1: both sets
     bool saveUserPreset (const juce::String& name);         // the current sound, under this name
     bool loadUserPreset (const juce::String& name);
@@ -120,6 +124,11 @@ private:
     void setParam (const juce::String& id, float value);
     void storeGuitar (int index, bool takeInputFromKnob);
     void setCurrent (const juce::String& name, bool user, int factoryIndex, int slot);
+
+    // the sound each side was left with: 0 the normal looks, 1 Dark Side
+    struct SideMemory { kahol::Params p; juce::String name; bool user = false, valid = false; int preset = -1, slot = -1, bank = 0; };
+    SideMemory side[numSets];
+    int normalLook = 0;   // the look to go back to when leaving Dark Side
 
     std::atomic<float>* fp[kahol::NF] {};
     std::atomic<float>* bp[kahol::NB] {};

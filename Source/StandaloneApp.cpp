@@ -141,7 +141,7 @@ private:
         else if (processor == nullptr) return;
         else if (itemId >= ampItem && itemId < ampItem + kahol::NumAmps) processor->setAmp (itemId - ampItem);
         else if (itemId >= guitarItem && itemId < guitarItem + KaholProcessor::numGuitars) processor->setGuitar (itemId - guitarItem);
-        else if (itemId >= themeItem && itemId < themeItem + 4) processor->uiTheme.store (itemId - themeItem);
+        else if (itemId >= themeItem && itemId < themeItem + 4) processor->setLook (itemId - themeItem);
         else if (auto* ed = editor())
         {
             if (itemId == matchItem) ed->matchInputLevel();

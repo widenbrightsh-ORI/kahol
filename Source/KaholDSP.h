@@ -1278,7 +1278,20 @@ inline const std::vector<Preset>& presets()
         { "Velvet Crunch", Velvet, { { velvetGain, .3f }, { velvetMid, .58f }, { velvetTreble, .55f }, { roomMix, .15f }, { roomDecay, .25f } }, { { springOn, false }, { roomOn, true } } },
         { "Dark Blend", Blend, { { razorGain, .6f }, { ironGain, .6f }, { velvetGain, .55f }, { roomMix, .12f }, { roomDecay, .2f } }, { { springOn, false }, { roomOn, true } } },
         { "Shimmer Lead", Velvet, { { velvetGain, .62f }, { velvetMid, .62f }, { echoTime, .6f }, { echoFb, .35f }, { echoMix, .2f }, { roomMix, .32f }, { roomDecay, .65f } },
-                                  { { velvetLong, true }, { springOn, false }, { echoOn, true }, { echoPing, true }, { roomOn, true }, { roomHall, true }, { roomShimmer, true } } }
+                                  { { velvetLong, true }, { springOn, false }, { echoOn, true }, { echoPing, true }, { roomOn, true }, { roomHall, true }, { roomShimmer, true } } },
+        // Dark Side bank B
+        { "Razor Tight", Razor, { { razorGain, .55f }, { razorBass, .5f }, { razorMid, .5f }, { razorTreble, .55f }, { roomMix, .1f }, { roomDecay, .12f } },
+                                { { razorTight, true }, { springOn, false }, { roomOn, true } } },
+        { "Iron Lead", Iron, { { ironGain, .7f }, { ironMid, .6f }, { ironTreble, .55f }, { echoTime, .56f }, { echoFb, .3f }, { echoMix, .18f }, { roomMix, .18f }, { roomDecay, .35f } },
+                             { { springOn, false }, { echoOn, true }, { roomOn, true } } },
+        { "Iron Doom", Iron, { { ironGain, .9f }, { ironBass, .65f }, { ironMid, .35f }, { ironTreble, .48f }, { roomMix, .15f }, { roomDecay, .4f } },
+                             { { ironDeep, true }, { ironScoop, true }, { springOn, false }, { roomOn, true } } },
+        { "Velvet Edge", Velvet, { { velvetGain, .18f }, { velvetMid, .55f }, { velvetTreble, .58f }, { roomMix, .16f }, { roomDecay, .25f } }, { { springOn, false }, { roomOn, true } } },
+        { "Velvet Warm Lead", Velvet, { { velvetGain, .7f }, { velvetMid, .62f }, { velvetTreble, .48f }, { echoTime, .6f }, { echoFb, .32f }, { echoMix, .18f }, { roomMix, .22f }, { roomDecay, .45f } },
+                                      { { velvetWarm, true }, { velvetLong, true }, { springOn, false }, { echoOn, true }, { roomOn, true } } },
+        { "Blend Lead", Blend, { { razorGain, .65f }, { ironGain, .55f }, { velvetGain, .65f }, { echoTime, .56f }, { echoFb, .3f }, { echoMix, .16f }, { roomMix, .18f }, { roomDecay, .35f } },
+                               { { springOn, false }, { echoOn, true }, { roomOn, true } } },
+        { "Blend Wall", Blend, { { stackGain, .7f }, { razorGain, .72f }, { ironGain, .75f }, { velvetGain, .6f }, { roomMix, .1f }, { roomDecay, .15f } }, { { springOn, false }, { roomOn, true } } }
     };
     return list;
 }
