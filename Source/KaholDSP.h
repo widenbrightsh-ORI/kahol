@@ -1097,7 +1097,7 @@ inline const std::vector<Preset>& presets()
         { "Edge Rhythm", Edge, { { edgeGain, .68f }, { edgeMaster, .55f }, { springMix, .22f } }, { { edgeThick, true } } },
         { "Trio Wide", Trio, { { compAmt, .3f }, { springMix, .18f }, { roomMix, .25f } }, { { compOn, true }, { roomOn, true } } },
         { "Sweep Funk", Glass, { { glassVol, .4f }, { sweepSens, .6f }, { sweepPeak, .55f }, { compAmt, .5f } }, { { sweepOn, true }, { compOn, true }, { springOn, false } } },
-        { "Slap Shuffle", Edge, { { edgeGain, .6f }, { slapTime, .2f }, { slapFb, .12f }, { slapBlend, .4f }, { springMix, .25f } }, { { slapOn, true } } },
+        { "Slap Shuffle", Edge, { { edgeGain, .64f }, { liftLevel, .35f }, { slapTime, .2f }, { slapFb, .12f }, { slapBlend, .4f }, { springMix, .25f }, { ampLevel, .466f } }, { { slapOn, true }, { liftOn, true } } },
         { "Drift", Head, { { tremSpeed, .42f }, { tremDepth, .7f }, { echoTime, .62f }, { echoFb, .45f }, { echoMix, .3f }, { roomMix, .3f }, { roomDecay, .6f }, { ampLevel, .7f } },
                          { { tremOn, true }, { echoOn, true }, { echoPing, true }, { roomOn, true }, { roomHall, true }, { springOn, false } } },
         { "Stack Crunch", Stack, { { stackGain, .45f }, { stackMid, .6f }, { stackTreble, .58f }, { stackPres, .55f }, { roomMix, .14f }, { roomDecay, .15f } }, { { springOn, false }, { roomOn, true } } },
@@ -1105,11 +1105,12 @@ inline const std::vector<Preset>& presets()
                                  { { stackLead, true }, { springOn, false }, { echoOn, true }, { roomOn, true } } },
         { "Wall of Rhythm", Stack, { { stackGain, .7f }, { stackBass, .58f }, { stackMid, .48f }, { stackTreble, .56f }, { stackPres, .55f } }, { { stackLead, true }, { stackTight, true }, { springOn, false } } },
         // built around touch: clean when picked softly, breaking up as you dig in
-        { "Edge of Breakup", Edge, { { edgeMaster, .55f }, { edgeMid, .58f }, { springMix, .2f }, { ampLevel, .63f } }, {} },
-        { "Glass Breakup", Glass, { { glassVol, .8f }, { glassBass, .42f }, { glassTreble, .5f }, { springMix, .25f }, { ampLevel, .55f } }, {} },
-        { "Lift Push", Head, { { headGain, .45f }, { headMid, .55f }, { springMix, .2f }, { liftLevel, .45f }, { ampLevel, .47f } }, { { liftOn, true }, { liftGrit, true } } },
-        { "Amber Touch", Glass, { { amberGain, .3f }, { springMix, .28f } }, { { amberOn, true } } },
-        { "Open Drive", Head, { { duoGain, .42f }, { duoTone, .55f }, { springMix, .2f } }, { { duoOn, true }, { duoOpen, true } } },
+        // bank B was retuned with more drive (Ori: far too little gain): each breaks up at about the strength of Low Gain Lead, at the same loudness as before
+        { "Edge of Breakup", Edge, { { edgeGain, .695f }, { edgeMaster, .55f }, { edgeMid, .58f }, { liftLevel, .406f }, { springMix, .2f }, { ampLevel, .439f } }, { { liftOn, true } } },
+        { "Glass Breakup", Glass, { { glassVol, .935f }, { glassBass, .42f }, { glassTreble, .5f }, { liftLevel, .451f }, { springMix, .25f }, { ampLevel, .363f } }, { { liftOn, true } } },
+        { "Lift Push", Head, { { headGain, .8f }, { headMid, .55f }, { springMix, .2f }, { liftLevel, .7f }, { ampLevel, .237f } }, { { liftOn, true }, { liftGrit, true }, { headBoost, true } } },
+        { "Amber Touch", Glass, { { amberGain, .75f }, { glassVol, .75f }, { springMix, .28f }, { ampLevel, .492f } }, { { amberOn, true } } },
+        { "Open Drive", Head, { { duoGain, .848f }, { headGain, .732f }, { duoTone, .55f }, { springMix, .2f }, { ampLevel, .515f } }, { { duoOn, true }, { duoOpen, true } } },
         { "Tremolo Clean", Glass, { { glassVol, .45f }, { glassBass, .4f }, { glassTreble, .5f }, { tremSpeed, .45f }, { tremDepth, .8f }, { ampLevel, .6f } }, { { tremOn, true }, { springOn, false } } },
         // Ori's own sounds, made the factory standard
         { "Big and Dirty Lead", Stack, { { stackGain, 0.550f }, { stackMid, 0.680f }, { stackTreble, 0.500f }, { stackPres, 0.450f }, { cabPos, 0.450f }, { echoTime, 0.623f }, { echoFb, 0.453f }, { echoMix, 0.160f }, { roomMix, 0.189f }, { roomDecay, 0.300f } },
