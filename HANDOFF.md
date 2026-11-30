@@ -49,7 +49,7 @@ Repo: github.com/widenbrightsh-ORI/kahol (private, branch main). Work copy on Or
 - Ori named three reference heads for the Dark Side amps (links in the project thread; no brand names in the product). Mapping: the tight modern one is RAZOR, the heavy scooped one is IRON, the lead one is VELVET. He also pointed at a well-known rock player's pedalboard as the model for the rig's pedals: next task, not started.
 - Organic breakup: not redesigned. Needs a real amp recording at three levels for a target. Current gain curves (Lift Push, Tremolo Clean, demo input): soft knee starts around -16 dB input RMS, slope 0.94 to 0.95 at -7 to -9 dB. This is a measurement only, not a judgement of sound.
 - Hebrew guide inside the plugin: not done. JUCE does not render RTL reliably. Options: translated text with explicit bidi handling, or open the web guide. Ask Ori which.
-- Effect panel and harmonic reverb have not been listened to or viewed. Check widths: the cabinet row got a 170 px IR box and the panel uses fixed 640x400.
+- Harmonic reverb has not been listened to or viewed. Check widths: the cabinet row got a 170 px IR box.
 - dev/plugin-test/dsp_test.cpp compares against browser reference renders that are now stale after the gate change. Regenerate or drop the test.
 - README.txt still describes version 1.2 without the new items above. Update it.
 - The C++ and web engines must stay in step for DSP changes while the web page exists. Ori has since said the browser is not needed; confirm before ignoring the web side.
