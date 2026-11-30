@@ -434,6 +434,39 @@ static const Voicing kVox[kNumVox] = {
       850, 120, 5500, 0.5f, 5.0f, 2, 1.6f, 50, 4800, 3.0f, 4.0f, 2, 1.4f }
 };
 
+// Touch and headroom of each circuit. These make the amps follow the pick: a high-headroom feel where light playing already
+// moves the amp and the breakup grows with how hard you dig in, instead of arriving all at once.
+//  emphDb, emphF: low end taken out ahead of the gain stages and put back after them (flat for quiet playing). Chords stay clear
+//                 when pushed, because the bass no longer drives the clipping and smears the upper notes.
+//  even:          the slight curve of a real triode, so soft picking already gets a trace of second harmonic and grows with touch
+//  bias:          grid conduction. Hard picks shift the working point of the first stage for a moment, so the attack spits and
+//                 the note opens up again as it decays. biasRel is how fast it recovers, in seconds.
+//  head:          power stage headroom (above 1 bends later), p2: how gradual the power stage bend is, sagK: scales the voicing's sag
+//  touchK, touchDb: pick response. How hard the last pick was (held for a moment, so a ringing note keeps its drive) sets the
+//                 drive into the gain stages: digging in gives the full gain, lighter playing up to touchDb less, so the amp
+//                 cleans up under the fingers. touchComp: how much of that is given back after the stages (1 keeps quiet playing
+//                 at the same level, 0 lets lighter playing also be quieter, as on a high-gain amp turned down on the guitar).
+struct Touch { float emphDb, emphF, even, bias, biasRel, head, p2, sagK, touchK, touchDb, touchComp; };
+static const Touch kTouch[kNumVox] = {
+    { 5.0f, 320, 0.10f, 0.45f, 0.060f, 1.30f, 2.0f, 0.65f, 0.25f, -4.0f, 1.0f },   // GLASS
+    { 5.0f, 300, 0.10f, 0.45f, 0.070f, 1.30f, 2.5f, 0.70f, 0.25f, -4.0f, 1.0f },   // HEAD
+    { 4.0f, 300, 0.08f, 0.40f, 0.070f, 1.20f, 2.0f, 0.70f, 0.35f, -6.0f, 0.8f },   // EDGE
+    { 3.0f, 280, 0.05f, 0.35f, 0.080f, 1.15f, 2.5f, 0.75f, 0.40f, -7.0f, 0.4f },   // STACK
+    { 2.0f, 260, 0.03f, 0.30f, 0.050f, 1.10f, 3.0f, 0.80f, 0.40f, -7.0f, 0.3f },   // RAZOR
+    { 2.5f, 260, 0.04f, 0.30f, 0.090f, 1.15f, 2.5f, 0.80f, 0.40f, -7.0f, 0.3f },   // IRON
+    { 3.0f, 280, 0.06f, 0.35f, 0.100f, 1.20f, 2.0f, 0.80f, 0.35f, -5.0f, 0.6f }    // VELVET
+};
+
+// One gain stage with grid conduction and the triode curve. x is the stage input, bias the follower state.
+inline float tubeStage (float x, float D, float p, float a, float even, float biasAmt, float& bias, float att, float rel) noexcept
+{
+    const float over = std::max (0.0f, D * x - 0.5f);                      // how far the positive swing drives the grid past the bend
+    bias += (over > bias ? att : rel) * (over - bias);
+    const float sh = biasAmt * bias / D;
+    float y = knee (x - sh, D, p, a) - knee (-sh, D, p, a);                 // centred, so only the change of the working point is heard
+    return y + even * D * y * y;                                            // DC from this is removed by the coupling filter after the preamp
+}
+
 // Test builds only: browsers add one 128-frame render quantum to every feedback cycle.
 #ifdef KAHOL_TEST_BROWSER_CYCLE_LATENCY
  #define KAHOL_CYCLE(k, v) cycleDelay (k, v)
@@ -460,6 +493,13 @@ public:
         alphaB = 1.0f - std::exp (-(float) kSub / (0.02f * (float) srB));
         echoSlew = 1.0f - std::exp (-1.0f / (0.02f * (float) srB));
         slapSlew = 1.0f - std::exp (-1.0f / (0.02f * (float) srF));
+        biasAtt = 1.0f - std::exp (-1.0f / (0.0015f * (float) srF));
+        pickAtt = 1.0f - std::exp (-1.0f / (0.001f * (float) srF)); pickRel = 1.0f - std::exp (-1.0f / (0.25f * (float) srF));
+        for (int a = 0; a < kNumVox; ++a)
+        {
+            amp[a].biasRel = 1.0f - std::exp (-1.0f / (kTouch[a].biasRel * (float) srF));
+            amp[a].touchMinLn = kTouch[a].touchDb * 0.11512925f;   // dB to natural log of the gain
+        }
         reset();
     }
 
@@ -469,6 +509,8 @@ public:
         slapDelay.clear(); echoL.clear(); echoR.clear(); tank.clear();
         for (auto* q : allFrontFilters()) q->reset();
         for (auto* q : allBackFilters()) q->reset();
+        for (auto& s : amp) s.bias = 0;
+        pickEnv = 0;
         slapPhase = tremPhase = 0; slapCur = echoCur = -1.0f;
         inPeak = outPeak = 0;
     }
@@ -552,23 +594,33 @@ public:
             slapPhase += 2.0 * kPi * 0.7 / srF; if (slapPhase > 2.0 * kPi) slapPhase -= 2.0 * kPi;
 
             // amps
+            {
+                const float r = rect (x);
+                pickEnv += (r > pickEnv ? pickAtt : pickRel) * (r - pickEnv);
+            }
+            const float pickLn = std::log (std::max (pickEnv, 1.0e-5f) * kPickRef);   // 0 at a firm pick, below 0 for lighter playing
             float sum = 0.0f;
             for (int a = 0; a < kNumVox; ++a)
             {
                 AmpState& s = amp[a];
                 if (s.level <= 1.0e-6f) continue;
                 const Voicing& V = kVox[a];
-                float y = (float) s.pm.tick (s.bright.tick (s.hp.tick (x))) * s.pre;
-                y = knee (y, V.D1, V.p1, V.a1);
-                if (V.g2 > 0.0f)
+                const Touch& T = kTouch[a];
+                const float tLn = std::max (std::min (T.touchK * pickLn, 0.0f), s.touchMinLn);
+                const float drive = std::exp (tLn), giveBack = std::exp (-T.touchComp * tLn);
+                const bool multi = V.g2 > 0.0f;   // multi-stage amps take the touch at the gain control, the others at the first stage
+                float y = (float) s.pm.tick (s.bright.tick (s.hp.tick (s.emphIn.tick (x)))) * s.pre * (multi ? 1.0f : drive);
+                y = tubeStage (y, V.D1, V.p1, V.a1, T.even, T.bias, s.bias, biasAtt, s.biasRel);
+                if (multi)
                 {
-                    y = knee ((float) s.l1.tick (s.c1.tick (y)) * s.g2, V.D1b, V.p1b, V.a1b);
+                    y = knee ((float) s.l1.tick (s.c1.tick (y)) * s.g2 * drive, V.D1b, V.p1b, V.a1b);
                     y = (float) s.l2.tick (s.c2.tick (y));
                     if (s.lead > 0.0f) y = lerp (y, knee (y * s.g3, V.D1c, V.p1c, V.a1c), s.lead);   // third stage (STACK: LEAD only)
                 }
+                y = (float) s.emphOut.tick (y) * giveBack;
                 y = (float) s.deep.tick (s.treb.tick (s.mid.tick (s.bass.tick (s.scoop.tick (s.dc.tick (y)))))) * s.pow;
                 const float env = (float) s.sagLP.tick (rect (y));
-                y = knee (y * (1.0f - V.sag * env), V.D2, V.p2, 1.0f);
+                y = knee (y * (1.0f - V.sag * T.sagK * env), V.D2 / T.head, T.p2, 1.0f);
                 y = (float) s.pres.tick (y) * s.trim;
                 if (bCab > 0.0f)
                 {
@@ -693,27 +745,40 @@ private:
    #endif
         { razorGain,  razorBass,  razorMid,  razorTreble,  razorPres,  razorMaster,  razorTight, razorBright, 1.40f, { -5.12f, -8.18f, -10.12f, -11.24f, -11.84f, -12.14f },  0.01f },
         { ironGain,   ironBass,   ironMid,   ironTreble,   ironPres,   ironMaster,   ironScoop,  ironDeep,    1.50f, { -6.28f, -8.46f, -9.68f, -10.30f, -10.59f, -10.73f },  1.11f },
-        { velvetGain, velvetBass, velvetMid, velvetTreble, velvetPres, velvetMaster, velvetLong, velvetWarm,  1.30f, { -1.31f, -4.18f, -6.20f, -7.54f, -8.36f, -8.83f }, -1.67f }
+        { velvetGain, velvetBass, velvetMid, velvetTreble, velvetPres, velvetMaster, velvetLong, velvetWarm,  1.30f, { -1.31f, -4.18f, -6.20f, -7.54f, -8.36f, -8.83f }, -2.00f }
     };
+    // Level given back after the touch and headroom changes (kTouch), over GAIN 0 to 10 in steps of 2, so every amp and every saved
+    // sound plays at the loudness it had before. Measured with the plucked riff at -8 dBFS peak (dev/render/dynamics.cpp has the riff).
+    static constexpr float kTouchLevelDb[kNumVox][6] = {
+        { -0.01f, -0.01f,  0.00f, -0.02f, -0.11f, -0.33f },   // GLASS
+        {  0.00f, -0.01f, -0.02f, -0.04f, -0.08f, -0.19f },   // HEAD
+        {  0.30f,  0.23f,  0.03f, -0.34f, -0.84f, -1.35f },   // EDGE
+        {  1.00f,  0.87f,  0.62f,  0.25f, -0.14f, -0.49f },   // STACK
+        {  0.87f,  0.45f,  0.08f, -0.18f, -0.35f, -0.45f },   // RAZOR
+        {  0.43f, -0.08f, -0.45f, -0.68f, -0.79f, -0.85f },   // IRON
+        {  0.03f, -0.38f, -0.78f, -1.09f, -1.30f, -1.45f }    // VELVET
+    };
+    static constexpr float kTouchStackLeadDb[6] = { -0.57f, -0.91f, -1.06f, -0.96f, -0.74f, -0.49f };   // added while STACK is in LEAD
     static float edgeComp (float gain) noexcept
     {
         static const float db[6] = { 0.13f, 0.45f, 1.17f, 2.30f, 3.49f, 4.40f };
         return fromDb (gainTable (db, gain));
     }
     static constexpr int kSub = 16;
+    static constexpr float kPickRef = 4.0f;   // 1 / (-12 dBFS): a pick this strong at the amp input gets the full gain
     static constexpr int kSpringPts = 5;
 
     struct AmpState
     {
-        Biquad hp, bright, pm, dc, scoop, bass, mid, treb, deep, sagLP, pres, chp, cres, cdip, cpk, cprox, clp1, clp2, clp3, c1, l1, c2, l2;
-        float pre = 1, pow = 1, trim = 1, level = 0, g2 = 1, g3 = 1, lead = 0;
+        Biquad hp, bright, pm, dc, scoop, bass, mid, treb, deep, sagLP, pres, chp, cres, cdip, cpk, cprox, clp1, clp2, clp3, c1, l1, c2, l2, emphIn, emphOut;
+        float pre = 1, pow = 1, trim = 1, level = 0, g2 = 1, g3 = 1, lead = 0, bias = 0, biasRel = 0, touchMinLn = 0;
     };
 
     std::vector<Biquad*> allFrontFilters()
     {
         std::vector<Biquad*> v { &gateLP, &sweepDet, &sweepLP, &amberPre, &amberPost, &amberLP, &amberTr, &duoPre, &duoPost, &qDuoTone, &duoFix, &slapLP, &slapHP };
         for (auto& s : amp)
-            for (auto* q : { &s.hp, &s.bright, &s.pm, &s.dc, &s.scoop, &s.bass, &s.mid, &s.treb, &s.deep, &s.sagLP, &s.pres, &s.chp, &s.cres, &s.cdip, &s.cpk, &s.cprox, &s.clp1, &s.clp2, &s.clp3, &s.c1, &s.l1, &s.c2, &s.l2 })
+            for (auto* q : { &s.hp, &s.bright, &s.pm, &s.dc, &s.scoop, &s.bass, &s.mid, &s.treb, &s.deep, &s.sagLP, &s.pres, &s.chp, &s.cres, &s.cdip, &s.cpk, &s.cprox, &s.clp1, &s.clp2, &s.clp3, &s.c1, &s.l1, &s.c2, &s.l2, &s.emphIn, &s.emphOut })
                 v.push_back (q);
         return v;
     }
@@ -828,18 +893,18 @@ private:
             s.level = a < 3 ? ampSel[a] * lerp (1.0f, trio * 0.58f, trioMix) : ampSel[a];
             if (s.level <= 1.0e-6f && ! first) continue;
 
-            float pre = 1, pow = 1, brightDb = 0, bassDb = 0, midDb = 0, trebDb = 0, deepDb = 0, presDb = 0, scoopDb = V.scoopDb, midF = V.midF, hpF = V.hp, comp = 1;
+            float gv = 0, pre = 1, pow = 1, brightDb = 0, bassDb = 0, midDb = 0, trebDb = 0, deepDb = 0, presDb = 0, scoopDb = V.scoopDb, midF = V.midF, hpF = V.hp, comp = 1;
             s.g3 = V.g3;
             if (a == Glass)
             {
-                const float v = p[glassVol];
+                const float v = p[glassVol]; gv = v;
                 pre = 0.09f * std::pow (10.0f, 1.42f * v); pow = 2.2f;
                 brightDb = b[glassBright] * 4.0f * (1.0f - 0.6f * v);
                 bassDb = (p[glassBass] - 0.5f) * 24.0f; trebDb = (p[glassTreble] - 0.5f) * 22.0f;
             }
             else if (a == Head)
             {
-                const float v = p[headGain];
+                const float v = p[headGain]; gv = v;
                 pre = 0.08f * std::pow (10.0f, 1.2f * v) * lerp (1.0f, 2.6f, b[headBoost]); pow = 0.5f * std::pow (10.0f, p[headMaster]);
                 brightDb = b[headBright] * 5.0f * (1.0f - 0.5f * v);
                 bassDb = (p[headBass] - 0.5f) * 22.0f; midDb = (p[headMid] - 0.5f) * 18.0f; trebDb = (p[headTreble] - 0.5f) * 22.0f;
@@ -848,7 +913,7 @@ private:
             else if (a == 3)
             {
                 // the gain control sits between the first and the second stage, as on the amps this one is modelled after
-                const float v = p[stackGain], ld = b[stackLead], tg = b[stackTight];
+                const float v = p[stackGain], ld = b[stackLead], tg = b[stackTight]; gv = v;
                 pre = V.pre0; pow = 0.4f * std::pow (10.0f, p[stackMaster]);
                 s.g2 = V.g2 * std::pow (10.0f, kStackGainK * v);
                 brightDb = kStackBright * (1.0f - 0.8f * v);
@@ -857,13 +922,13 @@ private:
                 presDb = (p[stackPres] - 0.5f) * 16.0f;
                 hpF = lerp (V.hp, kStackTightHp, tg);
                 s.lead = ld;
-                comp = stackComp (v, ld);
+                comp = stackComp (v, ld) * fromDb (ld * gainTable (kTouchStackLeadDb, v));
             }
             else if (a >= 4)
             {
                 // the Dark Side amps: same layout as STACK (gain between the first and second stage), the third stage always in
                 const HiGainCtl& c = kHiGain[a - 4];
-                const float v = p[c.gain], s1 = b[c.sw1], s2 = b[c.sw2];
+                const float v = p[c.gain], s1 = b[c.sw1], s2 = b[c.sw2]; gv = v;
                 pre = V.pre0; pow = 0.4f * std::pow (10.0f, p[c.master]);
                 s.g2 = V.g2 * std::pow (10.0f, c.gainK * v);
                 s.lead = 1.0f;
@@ -897,7 +962,7 @@ private:
             }
             else
             {
-                const float v = p[edgeGain], th = b[edgeThick];
+                const float v = p[edgeGain], th = b[edgeThick]; gv = v;
                 pre = 0.13f * std::pow (10.0f, 1.5f * v); pow = 0.4f * std::pow (10.0f, p[edgeMaster]);
                 brightDb = b[edgeBright] * 5.0f * (1.0f - 0.6f * v);
                 bassDb = (p[edgeBass] - 0.5f) * 22.0f; midDb = (p[edgeMid] - 0.5f) * 18.0f; trebDb = (p[edgeTreble] - 0.5f) * 22.0f;
@@ -906,7 +971,7 @@ private:
                 comp = edgeComp (v);
             }
             s.pre = pre; s.pow = pow;
-            s.trim = V.trim * std::pow (pre / V.pre0, -0.5f) * std::pow (pow / V.pow0, -0.6f) * comp;
+            s.trim = V.trim * std::pow (pre / V.pre0, -0.5f) * std::pow (pow / V.pow0, -0.6f) * comp * fromDb (gainTable (kTouchLevelDb[a], gv));
 
             s.hp.set (Biquad::HP, sr, hpF, -3.0);
             s.bright.set (Biquad::HS, sr, V.brightF, 0.0, brightDb);
@@ -925,6 +990,7 @@ private:
                     s.c2.set (Biquad::HP, sr, V.c2, -6.0); s.l2.set (Biquad::LP, sr, V.l2, -3.0);
                 }
                 s.dc.set (Biquad::HP, sr, 25.0, -6.0); s.sagLP.set (Biquad::LP, sr, 5.0, -6.0);
+                s.emphIn.set (Biquad::LS, sr, kTouch[a].emphF, 0.0, -kTouch[a].emphDb); s.emphOut.set (Biquad::LS, sr, kTouch[a].emphF, 0.0, kTouch[a].emphDb);
                 s.chp.set (Biquad::HP, sr, V.cHp, qdb (V.cHpQ)); s.cdip.set (Biquad::PK, sr, V.cDipF, 0.9, V.cDipDb);
             }
             const float lp = V.cLp * lerp (1.25f, 0.72f, cp) * lerp (1.0f, 0.9f, cd);
@@ -1005,7 +1071,7 @@ private:
     Params tgt;
     float cfF[NF] {}, cbF[NB] {}, cfB[NF] {}, cbB[NB] {};
     float ampSel[kNumVox] { 1, 0, 0, 0 }, trioMix = 0, bCab = 1;
-    float alphaF = 1, alphaB = 1, echoSlew = 1, slapSlew = 1;
+    float alphaF = 1, alphaB = 1, echoSlew = 1, slapSlew = 1, biasAtt = 1, pickAtt = 1, pickRel = 1, pickEnv = 0;
     bool snapF = true, snapB = true;
     int subF = 0, subB = 0, osFactor = 1, sweepTick = 0;
     float inPeak = 0, outPeak = 0;
