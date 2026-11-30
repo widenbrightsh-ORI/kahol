@@ -72,6 +72,7 @@ public:
     // Both return the sound's name, or an empty string when the sound playing is not a factory sound.
     juce::String overwriteFactorySound();
     juce::String restoreFactorySound();
+    int currentFactoryIndex() const;
 
     void reloadBoard();
     int getBank() const                                     { return bank.load(); }

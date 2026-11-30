@@ -1520,7 +1520,7 @@ public:
             if (write || undo)
             {
                 const auto name = write ? processor.overwriteFactorySound() : processor.restoreFactorySound();
-                notice (name.isEmpty() ? juce::String ("Load a factory sound first: only factory sounds can be rewritten.")
+                notice (name.isEmpty() ? juce::String ("Not saved: this sound has no factory sound of the same name.")
                                        : write ? "Factory sound \"" + name + "\" now plays the way it sounds now."
                                                : "Factory sound \"" + name + "\" is back to the original.");
                 sync();
@@ -1811,8 +1811,20 @@ private:
         g.setColour (pal.ink);
         g.setFont (uiFont (19.0f, Weight::semibold, -0.02f));
         g.drawText (title, row, juce::Justification::centredLeft, false);
-        g.setColour (strong ? pal.ink : pal.ink2);
-        g.setFont (uiFont (strong ? 13.0f : 12.0f, strong ? Weight::semibold : Weight::regular));
+        if (strong)   // a notice: a filled pill, so it is seen
+        {
+            const auto font = uiFont (13.0f, Weight::semibold);
+            g.setFont (font);
+            const float w = juce::GlyphArrangement::getStringWidth (font, note) + 28.0f;
+            const auto pill = row.toFloat().removeFromRight (w).withSizeKeepingCentre (w, 26.0f);
+            g.setColour (pal.accent);
+            g.fillRoundedRectangle (pill, 13.0f);
+            g.setColour (pal.onAccent);
+            g.drawText (note, pill, juce::Justification::centred, false);
+            return;
+        }
+        g.setColour (pal.ink2);
+        g.setFont (uiFont (12.0f));
         g.drawText (note, row, juce::Justification::centredRight, false);
     }
 
@@ -1992,7 +2004,7 @@ private:
     void notice (const juce::String& text)
     {
         noticeText = text;
-        noticeTicks = 24 * 4;
+        noticeTicks = 24 * 5;
         repaint();
     }
 
