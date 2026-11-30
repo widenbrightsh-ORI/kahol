@@ -842,8 +842,8 @@ const std::vector<GuideSection>& guideSections()
             { "RAZOR", "120 W head, 4x12 closed back. Modern, tight high gain for fast, palm-muted riffs. TIGHT cuts the lows ahead of the gain stages, BRIGHT opens the top at lower gain. Key R." },
             { "IRON", "150 W head, 4x12 closed back. Heavy, saturated and deep. SCOOP is the deep mid cut of the classic heavy sound; FLAT keeps the mids for a thicker rhythm. DEEP adds weight to the low end. Key I." },
             { "VELVET", "50 W, 2x12 closed back. A singing lead amp: mid-forward, smooth on top, and the notes bloom and hold. LONG adds sustain, WARM rounds off the top. Key V." },
-            { "STACK (DARK SIDE)", "A copy of STACK with its own settings, a hotter preamp and the third stage always in. TIGHT cuts the lows ahead of the gain, BRIGHT opens the top. Key S." },
-            { "BLEND", "STACK, RAZOR, IRON and VELVET at once, each with the settings from its own tab, balanced like faders on a mixer. Key B." } } },
+            { "DARK STACK", "STACK made for the Dark Side: a copy with its own settings, a hotter preamp and the third stage always in. TIGHT cuts the lows ahead of the gain, BRIGHT opens the top. Key S." },
+            { "BLEND", "DARK STACK, RAZOR, IRON and VELVET at once, each with the settings from its own tab, balanced like faders on a mixer. Key B." } } },
         { "Pedals, before the amp", 1, {
             { "LIFT", "Clean boost of up to 20 dB that pushes the amp harder. GRIT adds a little hair of its own." },
             { "SWEEP", "Envelope filter: an auto-wah that opens with every pick stroke. SENS sets how easily, PEAK how sharp, and the switches choose direction, speed and range." },
@@ -1187,7 +1187,7 @@ const AmpDef ampDefs[numAmpTabs] = {
     { Edge,   AmpDef::normal,   "EDGE",     "50 W / 2x12",        "2x12 OPEN",      0xffad4f19, 0xff6f280a, 0x24ffc678, { edgeGain, edgeBass, edgeMid, edgeTreble, edgePres, edgeMaster }, { edgeBright, edgeThick } },
     { Stack,  AmpDef::normal,   "STACK",    "100 W / 4x12",       "4x12 CLOSED",    0xffa81d35, 0xff4f0916, 0x24ffb4a8, { stackGain, stackBass, stackMid, stackTreble, stackPres, stackMaster }, { stackLead, stackTight } },
     { Trio,   AmpDef::normal,   "TRIO",     "3 AMPS IN PARALLEL", "3 MATCHED CABS", 0xff16676d, 0xff09383e, 0x2496eee0, { trioGlass, trioHead, trioEdge }, {} },
-    { HiStack, AmpDef::darkSide, "STACK",   "HIGH GAIN / 4x12",   "4x12 CLOSED",    0xffa81d35, 0xff4f0916, 0x24ffb4a8, { hstackGain, hstackBass, hstackMid, hstackTreble, hstackPres, hstackMaster }, { hstackTight, hstackBright } },
+    { HiStack, AmpDef::darkSide, "DARK STACK", "100 W / 4x12",     "4x12 CLOSED",    0xffa81d35, 0xff4f0916, 0x24ffb4a8, { hstackGain, hstackBass, hstackMid, hstackTreble, hstackPres, hstackMaster }, { hstackTight, hstackBright } },
     { Razor,  AmpDef::darkSide, "RAZOR",    "120 W / 4x12",       "4x12 CLOSED",    0xff56606b, 0xff1d2228, 0x26ffb070, { razorGain, razorBass, razorMid, razorTreble, razorPres, razorMaster }, { razorTight, razorBright } },
     { Iron,   AmpDef::darkSide, "IRON",     "150 W / 4x12",       "4x12 DEEP",      0xff4a3b33, 0xff17110e, 0x26ff8a4a, { ironGain, ironBass, ironMid, ironTreble, ironPres, ironMaster }, { ironScoop, ironDeep } },
     { Velvet, AmpDef::darkSide, "VELVET",   "50 W / 2x12",        "2x12 CLOSED",    0xff6a3a5e, 0xff2a1226, 0x26ffb8d8, { velvetGain, velvetBass, velvetMid, velvetTreble, velvetPres, velvetMaster }, { velvetLong, velvetWarm } },
@@ -2072,7 +2072,7 @@ private:
         repaint();
     }
 
-    // The amp list follows the look: Dark Side shows its own five (its high-gain STACK, RAZOR, IRON, VELVET, BLEND), the other looks the original five.
+    // The amp list follows the look: Dark Side shows its own five (DARK STACK, RAZOR, IRON, VELVET, BLEND), the other looks the original five.
     // An amp from the other list that a loaded sound brings along gets a tab at the end, so the amp in use always has one.
     void layoutTabs()
     {
