@@ -105,7 +105,7 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (chorusRate,  "chorus.rate",   "RATE",     0.35f,      FmtChorusHz) \
     X (chorusDepth, "chorus.depth",  "DEPTH",    0.5f,       Fmt10)      \
     X (chorusMix,   "chorus.mix",    "MIX",      0.5f,       Fmt10)      \
-    X (blendStack,  "blend.stack",   "STACK",    0.25f,       Fmt10)      \
+    X (blendStack,  "blend.stack",   "D.STACK",    0.25f,       Fmt10)      \
     X (hstackGain,  "hstack.gain",   "GAIN",     0.6f,       Fmt10)      \
     X (hstackBass,  "hstack.bass",   "BASS",     0.5f,       Fmt10)      \
     X (hstackMid,   "hstack.mid",    "MID",      0.5f,       Fmt10)      \

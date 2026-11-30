@@ -104,7 +104,7 @@ private:
             // the letter after each name is its key
             static const struct { const char* text; int amp; } amps[] = {
                 { "GLASS   (G)", kahol::Glass }, { "HEADROOM   (H)", kahol::Head }, { "EDGE   (E)", kahol::Edge }, { "STACK   (S)", kahol::Stack }, { "TRIO   (T)", kahol::Trio },
-                { "STACK HIGH GAIN   (S)", kahol::HiStack }, { "RAZOR   (R)", kahol::Razor }, { "IRON   (I)", kahol::Iron }, { "VELVET   (V)", kahol::Velvet }, { "BLEND   (B)", kahol::Blend } };
+                { "DARK STACK   (S)", kahol::HiStack }, { "RAZOR   (R)", kahol::Razor }, { "IRON   (I)", kahol::Iron }, { "VELVET   (V)", kahol::Velvet }, { "BLEND   (B)", kahol::Blend } };
             const int current = processor != nullptr ? juce::roundToInt (processor->apvts.getRawParameterValue ("amp_sel")->load()) : -1;
             for (const auto& a : amps)
             {
