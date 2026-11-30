@@ -122,6 +122,6 @@ int main()
         for (float g : { 0.0f, 0.5f, 1.0f }) { Params p = withAmp (amps[k]); p.f[c.gain] = g; std::printf ("   g%.0f %+.2f", g * 10, levelDb (p) - target); }
         std::printf ("\n");
     }
-    std::printf ("BLEND   default %+.2f   (the three side by side, faders at their defaults)\n", levelDb (withAmp (Blend)) - target);
+    std::printf ("BLEND   default %+.2f   (the four side by side, faders at their defaults)\n", levelDb (withAmp (Blend)) - target);
     return 0;
 }

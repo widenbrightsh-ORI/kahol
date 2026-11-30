@@ -104,7 +104,8 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (blendVelvet, "blend.velvet",  "VELVET",   0.5f,       Fmt10)      \
     X (chorusRate,  "chorus.rate",   "RATE",     0.35f,      FmtChorusHz) \
     X (chorusDepth, "chorus.depth",  "DEPTH",    0.5f,       Fmt10)      \
-    X (chorusMix,   "chorus.mix",    "MIX",      0.5f,       Fmt10)
+    X (chorusMix,   "chorus.mix",    "MIX",      0.5f,       Fmt10)      \
+    X (blendStack,  "blend.stack",   "STACK",    0.25f,       Fmt10)
 
 #define KAHOL_BOOLS(X) \
     X (liftOn,      "lift.on",      "LIFT",     false, "OFF",    "ON")       \
@@ -161,7 +162,7 @@ static const BoolDesc kBools[NB] = { KAHOL_BOOLS (X) };
 
 // TRIO plays the first three amps together. Amps added later are appended, so the earlier numbers stay stable for saved sessions.
 // RAZOR, IRON and VELVET are the Dark Side set: modern tight high gain, heavy high gain, and a singing lead amp.
-// BLEND is the Dark Side's TRIO: RAZOR, IRON and VELVET side by side.
+// BLEND is the Dark Side's TRIO: STACK, RAZOR, IRON and VELVET side by side.
 enum Amp : int { Glass = 0, Head, Edge, Trio, Stack, Razor, Iron, Velvet, Blend, NumAmps };
 static const char* const kAmpKeys[NumAmps] = { "glass", "head", "edge", "trio", "stack", "razor", "iron", "velvet", "blend" };
 static constexpr int kNumVox = 7;                                   // amp circuits: glass, head, edge, stack, razor, iron, velvet
@@ -775,7 +776,7 @@ private:
     {
         float ampT[kNumVox], cabT = tgt.cabBypass ? 0.0f : 1.0f;
         for (int a = 0; a < kNumVox; ++a)
-            ampT[a] = tgt.amp == Trio ? (a < 3 ? 1.0f : 0.0f) : tgt.amp == Blend ? (a >= 4 ? 1.0f : 0.0f) : (voxOf (tgt.amp) == a ? 1.0f : 0.0f);
+            ampT[a] = tgt.amp == Trio ? (a < 3 ? 1.0f : 0.0f) : tgt.amp == Blend ? (a >= 3 ? 1.0f : 0.0f) : (voxOf (tgt.amp) == a ? 1.0f : 0.0f);
         bool moving = smooth (cfF, cbF, alphaF, snapF);
         for (int a = 0; a < kNumVox; ++a)
         {
@@ -859,8 +860,8 @@ private:
         {
             AmpState& s = amp[a]; const Voicing& V = kVox[a];
             const float trio = a == Glass ? p[trioGlass] : (a == Head ? p[trioHead] : p[trioEdge]);
-            const float blend = a == 4 ? p[blendRazor] : (a == 5 ? p[blendIron] : p[blendVelvet]);
-            s.level = a < 3 ? ampSel[a] * lerp (1.0f, trio * 0.58f, trioMix) : (a >= 4 ? ampSel[a] * lerp (1.0f, blend * 0.58f, blendMix) : ampSel[a]);
+            const float blend = a == 3 ? p[blendStack] : (a == 4 ? p[blendRazor] : (a == 5 ? p[blendIron] : p[blendVelvet]));
+            s.level = a < 3 ? ampSel[a] * lerp (1.0f, trio * 0.58f, trioMix) : ampSel[a] * lerp (1.0f, blend * 0.58f, blendMix);
             if (s.level <= 1.0e-6f && ! first) continue;
 
             float pre = 1, pow = 1, brightDb = 0, bassDb = 0, midDb = 0, trebDb = 0, deepDb = 0, presDb = 0, scoopDb = V.scoopDb, midF = V.midF, hpF = V.hp, comp = 1;
