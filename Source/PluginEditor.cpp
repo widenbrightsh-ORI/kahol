@@ -836,7 +836,11 @@ const std::vector<GuideSection>& guideSections()
             { "HEADROOM", "100 W head, 2x12 closed back. A boutique-style clean amp with a huge clean range: full, wide and firm however hard you play, and the best base for pedals. BOOST pushes it over the edge. Key H." },
             { "EDGE", "50 W, 2x12 open back. A fat, mid-forward amp that lives on the edge of breakup and follows your picking more closely than the others. THICK fills out the mids. Key E." },
             { "STACK", "100 W head, 4x12 closed back. The British high-gain stack. CRUNCH is open classic-rock rhythm that cleans up when you pick lightly, LEAD is saturated and singing, TIGHT firms up the lows for fast riffs. Key S." },
-            { "TRIO", "The three clean amps at once, each with the settings from its own tab. Here you balance them like faders on a mixer. Key T." } } },
+            { "TRIO", "The three clean amps at once, each with the settings from its own tab. Here you balance them like faders on a mixer. Key T." },
+            { "Dark Side", "The Dark Side look (click the KAHOL logo) brings its own amp list: STACK and three high-gain amps. Sounds made with any amp load in either look." },
+            { "RAZOR", "120 W head, 4x12 closed back. Modern, tight high gain for fast, palm-muted riffs. TIGHT cuts the lows ahead of the gain stages, BRIGHT opens the top at lower gain. Key R." },
+            { "IRON", "150 W head, 4x12 closed back. Heavy, saturated and deep. SCOOP is the deep mid cut of the classic heavy sound; FLAT keeps the mids for a thicker rhythm. DEEP adds weight to the low end. Key I." },
+            { "VELVET", "50 W, 2x12 closed back. A singing lead amp: mid-forward, smooth on top, and the notes bloom and hold. LONG adds sustain, WARM rounds off the top. Key V." } } },
         { "Pedals, before the amp", 1, {
             { "LIFT", "Clean boost of up to 20 dB that pushes the amp harder. GRIT adds a little hair of its own." },
             { "SWEEP", "Envelope filter: an auto-wah that opens with every pick stroke. SENS sets how easily, PEAK how sharp, and the switches choose direction, speed and range." },
@@ -1164,19 +1168,24 @@ private:
 //==============================================================================
 struct AmpDef
 {
+    enum Set { normal, darkSide, both };
     int amp;                                     // the engine's number for this amp
+    Set set;                                     // which amp list shows it: the normal looks, Dark Side, or both
     const char* name; const char* spec; const char* cab;
     juce::uint32 top, deep, glow;
     std::vector<int> knobs, switches;
 };
 
-constexpr int numAmpTabs = 5;
+constexpr int numAmpTabs = 8;
 const AmpDef ampDefs[numAmpTabs] = {
-    { Glass, "GLASS",    "40 W / 1x15",        "1x15 OPEN",      0xff1f6ccf, 0xff0a3a8c, 0x29aad7ff, { glassVol, glassBass, glassTreble }, { glassBright } },
-    { Head,  "HEADROOM", "100 W / 2x12",       "2x12 CLOSED",    0xff353a94, 0xff14184a, 0x2eb0a8ff, { headGain, headBass, headMid, headTreble, headMaster }, { headBright, headDeep, headBoost } },
-    { Edge,  "EDGE",     "50 W / 2x12",        "2x12 OPEN",      0xffad4f19, 0xff6f280a, 0x24ffc678, { edgeGain, edgeBass, edgeMid, edgeTreble, edgePres, edgeMaster }, { edgeBright, edgeThick } },
-    { Stack, "STACK",    "100 W / 4x12",       "4x12 CLOSED",    0xffa81d35, 0xff4f0916, 0x24ffb4a8, { stackGain, stackBass, stackMid, stackTreble, stackPres, stackMaster }, { stackLead, stackTight } },
-    { Trio,  "TRIO",     "3 AMPS IN PARALLEL", "3 MATCHED CABS", 0xff16676d, 0xff09383e, 0x2496eee0, { trioGlass, trioHead, trioEdge }, {} }
+    { Glass,  AmpDef::normal,   "GLASS",    "40 W / 1x15",        "1x15 OPEN",      0xff1f6ccf, 0xff0a3a8c, 0x29aad7ff, { glassVol, glassBass, glassTreble }, { glassBright } },
+    { Head,   AmpDef::normal,   "HEADROOM", "100 W / 2x12",       "2x12 CLOSED",    0xff353a94, 0xff14184a, 0x2eb0a8ff, { headGain, headBass, headMid, headTreble, headMaster }, { headBright, headDeep, headBoost } },
+    { Edge,   AmpDef::normal,   "EDGE",     "50 W / 2x12",        "2x12 OPEN",      0xffad4f19, 0xff6f280a, 0x24ffc678, { edgeGain, edgeBass, edgeMid, edgeTreble, edgePres, edgeMaster }, { edgeBright, edgeThick } },
+    { Stack,  AmpDef::both,     "STACK",    "100 W / 4x12",       "4x12 CLOSED",    0xffa81d35, 0xff4f0916, 0x24ffb4a8, { stackGain, stackBass, stackMid, stackTreble, stackPres, stackMaster }, { stackLead, stackTight } },
+    { Trio,   AmpDef::normal,   "TRIO",     "3 AMPS IN PARALLEL", "3 MATCHED CABS", 0xff16676d, 0xff09383e, 0x2496eee0, { trioGlass, trioHead, trioEdge }, {} },
+    { Razor,  AmpDef::darkSide, "RAZOR",    "120 W / 4x12",       "4x12 CLOSED",    0xff56606b, 0xff1d2228, 0x26ffb070, { razorGain, razorBass, razorMid, razorTreble, razorPres, razorMaster }, { razorTight, razorBright } },
+    { Iron,   AmpDef::darkSide, "IRON",     "150 W / 4x12",       "4x12 DEEP",      0xff4a3b33, 0xff17110e, 0x26ff8a4a, { ironGain, ironBass, ironMid, ironTreble, ironPres, ironMaster }, { ironScoop, ironDeep } },
+    { Velvet, AmpDef::darkSide, "VELVET",   "50 W / 2x12",        "2x12 CLOSED",    0xff6a3a5e, 0xff2a1226, 0x26ffb8d8, { velvetGain, velvetBass, velvetMid, velvetTreble, velvetPres, velvetMaster }, { velvetLong, velvetWarm } }
 };
 
 // The coloured tile of one amp: its name, its controls, and the output level at the far edge.
@@ -1369,7 +1378,7 @@ public:
             tab->setRadioGroupId (7);
             tab->setClickingTogglesState (true);
             tab->onClick = [this, i] { if (tabs[i]->getToggleState()) ampAttachment.setValueAsCompleteGesture ((float) ampDefs[i].amp); };
-            addAndMakeVisible (*tab);
+            addChildComponent (*tab);
             addChildComponent (*faces.add (new AmpFace (state, ampDefs[i])));
         }
 
@@ -1554,7 +1563,8 @@ public:
 
         // amps by their first letter. The second character of each pair is the same key with the keyboard set to Hebrew.
         static const struct { juce::juce_wchar latin, hebrew; int amp; } ampKeys[] = {
-            { 'g', 0x05e2, Glass }, { 'h', 0x05d9, Head }, { 'e', 0x05e7, Edge }, { 's', 0x05d3, Stack }, { 't', 0x05d0, Trio } };
+            { 'g', 0x05e2, Glass }, { 'h', 0x05d9, Head }, { 'e', 0x05e7, Edge }, { 's', 0x05d3, Stack }, { 't', 0x05d0, Trio },
+            { 'r', 0x05e8, Razor }, { 'i', 0x05df, Iron }, { 'v', 0x05d4, Velvet } };
         const auto lower = juce::CharacterFunctions::toLowerCase (c);
         for (const auto& k : ampKeys)
             if (lower == k.latin || c == k.hebrew)
@@ -1681,7 +1691,7 @@ public:
         g.fillRect (juce::Rectangle<float> ((float) left, (float) headerHeight - 0.5f, (float) width, 1.0f));
 
         section (g, "Pedals", "Before the amp, signal runs left to right", pedalsTitle);
-        section (g, "Amp", "One amp, or three in parallel", ampTitle);
+        section (g, "Amp", themeMode == 3 ? "High gain, from tight to singing" : "One amp, or three in parallel", ampTitle);
         section (g, "Cabinet", "Cabinet and microphone", cabTitle);
         section (g, "Effects", "After the microphone", effectsTitle);
 
@@ -1739,9 +1749,7 @@ public:
         placeRow (preModules, juce::Rectangle<int> (left, pedalsRow, width, moduleHeight));
         placeRow (postModules, juce::Rectangle<int> (left, effectsRow, width, moduleHeight));
 
-        auto tabRow = juce::Rectangle<int> (left, tabsRow, width, tabsHeight).reduced (3);
-        const int tabWidth = tabRow.getWidth() / tabs.size();
-        for (auto* t : tabs) t->setBounds (tabRow.removeFromLeft (tabWidth));
+        layoutTabs();
         for (auto* f : faces) f->setBounds (left, tileRow, width, tileHeight);
 
         posKnob.setBounds (left + 14, cabRow + 6, 64, 64); distKnob.setBounds (left + 80, cabRow + 6, 64, 64);
@@ -1990,6 +1998,7 @@ private:
 
         pal = themeMode == 3 ? darkSidePalette() : dark ? darkPalette() : lightPalette();
         look.apply (pal);
+        layoutTabs();
         nameEditor.applyColourToAllText (pal.ink);
         if (guide.isVisible()) guide.refresh();
         if (auto* parent = getParentComponent())
@@ -2022,7 +2031,24 @@ private:
         }
         if (fade) animator.fadeIn (faces[shown], 200);
         else { faces[shown]->setAlpha (1.0f); faces[shown]->setVisible (true); }
+        layoutTabs();
         repaint();
+    }
+
+    // The amp list follows the look: Dark Side shows STACK and the three high-gain amps, the other looks the original five.
+    // An amp from the other list that a loaded sound brings along gets a tab at the end, so the amp in use always has one.
+    void layoutTabs()
+    {
+        const bool darkSet = themeMode == 3;
+        auto inSet = [darkSet] (const AmpDef& d) { return d.set == AmpDef::both || (d.set == AmpDef::darkSide) == darkSet; };
+        juce::Array<int> order;
+        for (int i = 0; i < numAmpTabs; ++i) if (inSet (ampDefs[i])) order.add (i);
+        if (! order.contains (shown)) order.add (shown);
+
+        auto tabRow = juce::Rectangle<int> (grid::left, grid::tabsRow, grid::width, grid::tabsHeight).reduced (3);
+        const int tabWidth = tabRow.getWidth() / order.size();
+        for (int i = 0; i < numAmpTabs; ++i) tabs[i]->setVisible (order.contains (i));
+        for (int i : order) tabs[i]->setBounds (tabRow.removeFromLeft (tabWidth));
     }
 
     void chooseIr()

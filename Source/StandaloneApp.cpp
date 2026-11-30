@@ -103,9 +103,14 @@ private:
         {
             // the letter after each name is its key
             static const struct { const char* text; int amp; } amps[] = {
-                { "GLASS   (G)", kahol::Glass }, { "HEADROOM   (H)", kahol::Head }, { "EDGE   (E)", kahol::Edge }, { "STACK   (S)", kahol::Stack }, { "TRIO   (T)", kahol::Trio } };
+                { "GLASS   (G)", kahol::Glass }, { "HEADROOM   (H)", kahol::Head }, { "EDGE   (E)", kahol::Edge }, { "STACK   (S)", kahol::Stack }, { "TRIO   (T)", kahol::Trio },
+                { "RAZOR   (R)", kahol::Razor }, { "IRON   (I)", kahol::Iron }, { "VELVET   (V)", kahol::Velvet } };
             const int current = processor != nullptr ? juce::roundToInt (processor->apvts.getRawParameterValue ("amp_sel")->load()) : -1;
-            for (const auto& a : amps) menu.addItem (ampItem + a.amp, a.text, true, a.amp == current);
+            for (const auto& a : amps)
+            {
+                if (a.amp == kahol::Razor) menu.addSeparator();   // the Dark Side amps
+                menu.addItem (ampItem + a.amp, a.text, true, a.amp == current);
+            }
         }
         else if (index == 2 && processor != nullptr)
         {
@@ -119,8 +124,8 @@ private:
         }
         else if (index == 3 && processor != nullptr)
         {
-            static const char* const names[3] = { "Follow the System", "Light", "Dark" };
-            for (int i = 0; i < 3; ++i) menu.addItem (themeItem + i, names[i], true, i == processor->uiTheme.load());
+            static const char* const names[4] = { "Follow the System", "Light", "Dark", "Dark Side" };
+            for (int i = 0; i < 4; ++i) menu.addItem (themeItem + i, names[i], true, i == processor->uiTheme.load());
         }
         else if (index == 4)
         {
@@ -136,7 +141,7 @@ private:
         else if (processor == nullptr) return;
         else if (itemId >= ampItem && itemId < ampItem + kahol::NumAmps) processor->setAmp (itemId - ampItem);
         else if (itemId >= guitarItem && itemId < guitarItem + KaholProcessor::numGuitars) processor->setGuitar (itemId - guitarItem);
-        else if (itemId >= themeItem && itemId < themeItem + 3) processor->uiTheme.store (itemId - themeItem);
+        else if (itemId >= themeItem && itemId < themeItem + 4) processor->uiTheme.store (itemId - themeItem);
         else if (auto* ed = editor())
         {
             if (itemId == matchItem) ed->matchInputLevel();

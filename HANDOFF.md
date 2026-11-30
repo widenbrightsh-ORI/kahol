@@ -34,7 +34,8 @@ Repo: github.com/widenbrightsh-ORI/kahol (private, branch main). Work copy on Or
 - Icon: Assets/kahol-icon-1024.png, set via ICON_BIG in CMakeLists.txt. Not yet visually confirmed by Ori.
 
 ## Known gaps and risks
-- Dark Side: only the look and the logo switch exist. The amp list does NOT change yet. Plan: three new amp circuits (modern tight high-gain, heavy metal-style, lead with sustain), each added as a new voicing in the engine. Needs: kNumVox and the amp enum extended in KaholDSP.h, the amp_sel choices in PluginProcessor.cpp, the amp tabs (ampDefs) in PluginEditor.cpp, and the stack-specific branch (voxOf / a == 3) handled for each new voice. Keep old preset indexes valid: append new indexes, do not reorder.
+- Dark Side amps: DONE (branch claude/project-thread-jmw57w). RAZOR (amp 5, modern tight high gain), IRON (6, heavy, deep scoop, loose lows), VELVET (7, singing lead). Appended to the Amp enum and amp_sel, kNumVox = 7, voxOf skips TRIO. Shared engine branch `a >= 4` driven by kHiGain (controls + level tables). Level tables fitted with dev/render/calib_darkside.cpp against STACK at defaults (synthetic riff input, since dev/lab/demo.f32 is not in git); rerun it after any voicing change. UI: ampDefs has a set (normal / darkSide / both); the tab row follows the look, and an amp from the other set gets an extra tab. Keys R, I, V. Presets: Razor Rhythm, Iron Wall, Velvet Lead (not on the board). Not listened to. The web engine does not have these amps.
+- Ori named three reference heads for the Dark Side amps (links in the project thread; no brand names in the product). Mapping: the tight modern one is RAZOR, the heavy scooped one is IRON, the lead one is VELVET. He also pointed at a well-known rock player's pedalboard as the model for the rig's pedals: next task, not started.
 - Organic breakup: not redesigned. Needs a real amp recording at three levels for a target. Current gain curves (Lift Push, Tremolo Clean, demo input): soft knee starts around -16 dB input RMS, slope 0.94 to 0.95 at -7 to -9 dB. This is a measurement only, not a judgement of sound.
 - Hebrew guide inside the plugin: not done. JUCE does not render RTL reliably. Options: translated text with explicit bidi handling, or open the web guide. Ask Ori which.
 - Effect panel and harmonic reverb have not been listened to or viewed. Check widths: the cabinet row got a 170 px IR box and the panel uses fixed 640x400.
@@ -43,7 +44,7 @@ Repo: github.com/widenbrightsh-ORI/kahol (private, branch main). Work copy on Or
 - The C++ and web engines must stay in step for DSP changes while the web page exists. Ori has since said the browser is not needed; confirm before ignoring the web side.
 
 ## Remaining list (from Ori, in order of his list)
-1. Dark Side amps and per-set amp list (see above). Logo already switches look.
+1. Dark Side amps and per-set amp list: done, needs listening on the Mac. Next: pedals modelled on the pedalboard Ori pointed to.
 2. Hebrew guide inside the plugin (needs a choice from Ori).
 3. Organic breakup redesign (needs a recording of a real amp at soft, medium, hard picking; plugin-side measurements are a substitute, not a replacement).
 4. Verify Windows build on a real machine.

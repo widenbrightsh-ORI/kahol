@@ -8,7 +8,7 @@ juce::String prettyName (const char* key)
 {
     static const std::pair<const char*, const char*> groups[] = {
         { "in", "Input" }, { "out", "Output" }, { "lift", "Lift" }, { "sweep", "Sweep" }, { "amber", "Amber" }, { "duo", "Duo" },
-        { "slap", "Slap" }, { "glass", "Glass" }, { "head", "Headroom" }, { "edge", "Edge" }, { "stack", "Stack" }, { "trio", "Trio" }, { "amp", "Amp" },
+        { "slap", "Slap" }, { "glass", "Glass" }, { "head", "Headroom" }, { "edge", "Edge" }, { "stack", "Stack" }, { "razor", "Razor" }, { "iron", "Iron" }, { "velvet", "Velvet" }, { "trio", "Trio" }, { "amp", "Amp" },
         { "cab", "Mic" }, { "comp", "Squeeze" }, { "trem", "Sway" }, { "spring", "Spring" }, { "echo", "Echo" }, { "room", "Room" }
     };
     const auto k = juce::String (key);
@@ -52,7 +52,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout KaholProcessor::createLayout
     }
 
     params.push_back (std::make_unique<juce::AudioParameterChoice> (
-        juce::ParameterID { "amp_sel", 1 }, "Amp", juce::StringArray { "GLASS", "HEADROOM", "EDGE", "TRIO", "STACK" }, first.amp));
+        juce::ParameterID { "amp_sel", 1 }, "Amp", juce::StringArray { "GLASS", "HEADROOM", "EDGE", "TRIO", "STACK", "RAZOR", "IRON", "VELVET" }, first.amp));
 
     return { params.begin(), params.end() };
 }

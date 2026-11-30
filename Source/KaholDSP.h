@@ -80,7 +80,25 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (echoTone,    "echo.tone",     "TONE",     0.6f,       Fmt10)      \
     X (echoMix,     "echo.mix",      "MIX",      0.25f,      Fmt10)      \
     X (roomMix,     "room.mix",      "MIX",      0.25f,      Fmt10)      \
-    X (roomDecay,   "room.decay",    "DECAY",    0.4f,       FmtRoomS)
+    X (roomDecay,   "room.decay",    "DECAY",    0.4f,       FmtRoomS)   \
+    X (razorGain,   "razor.gain",    "GAIN",     0.55f,      Fmt10)      \
+    X (razorBass,   "razor.bass",    "BASS",     0.5f,       Fmt10)      \
+    X (razorMid,    "razor.mid",     "MIDDLE",   0.5f,       Fmt10)      \
+    X (razorTreble, "razor.treble",  "TREBLE",   0.55f,      Fmt10)      \
+    X (razorPres,   "razor.pres",    "PRESENCE", 0.5f,       Fmt10)      \
+    X (razorMaster, "razor.master",  "MASTER",   0.5f,       Fmt10)      \
+    X (ironGain,    "iron.gain",     "GAIN",     0.6f,       Fmt10)      \
+    X (ironBass,    "iron.bass",     "BASS",     0.55f,      Fmt10)      \
+    X (ironMid,     "iron.mid",      "MIDDLE",   0.45f,      Fmt10)      \
+    X (ironTreble,  "iron.treble",   "TREBLE",   0.55f,      Fmt10)      \
+    X (ironPres,    "iron.pres",     "PRESENCE", 0.5f,       Fmt10)      \
+    X (ironMaster,  "iron.master",   "MASTER",   0.5f,       Fmt10)      \
+    X (velvetGain,  "velvet.gain",   "GAIN",     0.55f,      Fmt10)      \
+    X (velvetBass,  "velvet.bass",   "BASS",     0.5f,       Fmt10)      \
+    X (velvetMid,   "velvet.mid",    "MIDDLE",   0.6f,       Fmt10)      \
+    X (velvetTreble,"velvet.treble", "TREBLE",   0.5f,       Fmt10)      \
+    X (velvetPres,  "velvet.pres",   "PRESENCE", 0.45f,      Fmt10)      \
+    X (velvetMaster,"velvet.master", "MASTER",   0.5f,       Fmt10)
 
 #define KAHOL_BOOLS(X) \
     X (liftOn,      "lift.on",      "LIFT",     false, "OFF",    "ON")       \
@@ -109,7 +127,13 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (echoPing,    "echo.ping",    "STEREO",   false, "MONO",   "PING")     \
     X (roomOn,      "room.on",      "ROOM",     false, "OFF",    "ON")       \
     X (roomHall,    "room.hall",    "TYPE",     false, "PLATE",  "HALL")     \
-    X (roomHarm,    "room.harm",    "VERB",     false, "NOISE",  "HARM")
+    X (roomHarm,    "room.harm",    "VERB",     false, "NOISE",  "HARM")     \
+    X (razorTight,  "razor.tight",  "LOW END",  true,  "OPEN",   "TIGHT")    \
+    X (razorBright, "razor.bright", "BRIGHT",   false, "NORMAL", "BRIGHT")   \
+    X (ironScoop,   "iron.scoop",   "MIDS",     true,  "FLAT",   "SCOOP")    \
+    X (ironDeep,    "iron.deep",    "DEEP",     true,  "FLAT",   "DEEP")     \
+    X (velvetLong,  "velvet.long",  "SUSTAIN",  false, "NORMAL", "LONG")     \
+    X (velvetWarm,  "velvet.warm",  "VOICE",    false, "OPEN",   "WARM")
 
 #define X(e, k, l, d, f) e,
 enum F : int { KAHOL_FLOATS (X) NF };
@@ -128,11 +152,13 @@ static const FloatDesc kFloats[NF] = { KAHOL_FLOATS (X) };
 static const BoolDesc kBools[NB] = { KAHOL_BOOLS (X) };
 #undef X
 
-// TRIO plays the first three amps together. STACK was added later and keeps the earlier numbers stable for saved sessions.
-enum Amp : int { Glass = 0, Head, Edge, Trio, Stack, NumAmps };
-static const char* const kAmpKeys[NumAmps] = { "glass", "head", "edge", "trio", "stack" };
-static constexpr int kNumVox = 4;                                   // amp circuits: glass, head, edge, stack
-inline int voxOf (int amp) noexcept { return amp == Stack ? 3 : amp; }
+// TRIO plays the first three amps together. Amps added later are appended, so the earlier numbers stay stable for saved sessions.
+// RAZOR, IRON and VELVET are the Dark Side set: modern tight high gain, heavy high gain, and a singing lead amp.
+enum Amp : int { Glass = 0, Head, Edge, Trio, Stack, Razor, Iron, Velvet, NumAmps };
+static const char* const kAmpKeys[NumAmps] = { "glass", "head", "edge", "trio", "stack", "razor", "iron", "velvet" };
+static constexpr int kNumVox = 7;                                   // amp circuits: glass, head, edge, stack, razor, iron, velvet
+inline int voxOf (int amp) noexcept { return amp < Trio ? amp : amp - 1; }   // TRIO has no circuit of its own
+inline bool isDarkSideAmp (int amp) noexcept { return amp == Stack || amp >= Razor; }   // STACK belongs to both sets
 
 struct Params
 {
@@ -395,7 +421,17 @@ static const Voicing kVox[kNumVox] = {
     { 48, 2400, 0,  5.0f, 2, 1.5f, 600, .6f,  -4,  95, 650, 3600, 2.2f, 4, .3f, 4.70f, .2774f, 1.581f,   68, .8f, 112, 0.5f, 350, -1.5f, 2600, 2, 5000 },
     { 76, 2200, 3, 12.0f, 2, 1.5f, 550, .6f,  -5, 120, 750, 3000, 2.2f, 3, .5f, 1.9f, .7311f, 1.265f,   85, 1.0f, 125, 2.5f, 450, -2, 2900, 4, 4700 },
     { 70, 1800, 4,  3.0f, 2, 1.5f, 650, .6f,  -4, 110, 800, 3200, 2.3f, 3, .5f, 1.0f, 1.2f, 1.265f,   82, 1.15f, 118, 4.5f, 420, -3, 2700, 3.0f, 4700,
-      900, 110, 7500, 0.5f, 5.0f, 2, 2.0f, 40, 5500, 6.0f, 3.0f, 3, 1.5f }
+      900, 110, 7500, 0.5f, 5.0f, 2, 2.0f, 40, 5500, 6.0f, 3.0f, 3, 1.5f },
+    // RAZOR: tight and fast, with aggressive upper mids and only a light scoop. A mid push and a high coupling cut ahead of the gain stages
+    // keep the lows from flubbing; harder power stage, little sag.
+    { 95, 2400, 6,  3.5f, 2, 1.3f, 500, .7f, -2.5f, 100, 750, 3500, 2.0f, 4, .25f, 1.0f, 1.2f, 1.265f,   90, 1.2f, 105, 4.0f, 450, -3.5f, 2900, 3.5f, 5200,
+      1000, 160, 8000, 0.6f, 6.0f, 2, 1.8f, 80, 6500, 4.0f, 3.5f, 3, 1.3f },
+    // IRON: more gain, a deep mid scoop and a loose, heavy low end with more sag.
+    { 60, 2000, 2,  3.0f, 2, 1.6f, 500, .55f, -7, 90, 650, 3000, 2.4f, 3, .45f, 1.0f, 1.2f, 1.265f,   78, 1.25f, 95, 5.5f, 400, -3.5f, 2500, 3.0f, 4500,
+      800, 90, 7000, 0.7f, 7.0f, 2, 2.2f, 35, 5500, 6.0f, 4.0f, 3, 1.6f },
+    // VELVET: a singing lead amp. Mid-forward, rounder top, soft power stage with lots of sag, so the notes bloom and hold.
+    { 80, 1600, 6,  3.0f, 2, 1.4f, 600, .6f, -1.5f, 120, 900, 2800, 2.0f, 2, .6f, 1.0f, 1.2f, 1.265f,   85, 1.0f, 110, 3.0f, 450, -2, 2400, 2.0f, 4200,
+      850, 120, 5500, 0.5f, 5.0f, 2, 1.6f, 50, 4800, 3.0f, 4.0f, 2, 1.4f }
 };
 
 // Test builds only: browsers add one 128-frame render quantum to every feedback cycle.
@@ -528,7 +564,7 @@ public:
                 {
                     y = knee ((float) s.l1.tick (s.c1.tick (y)) * s.g2, V.D1b, V.p1b, V.a1b);
                     y = (float) s.l2.tick (s.c2.tick (y));
-                    if (s.lead > 0.0f) y = lerp (y, knee (y * V.g3, V.D1c, V.p1c, V.a1c), s.lead);   // third stage, LEAD only
+                    if (s.lead > 0.0f) y = lerp (y, knee (y * s.g3, V.D1c, V.p1c, V.a1c), s.lead);   // third stage (STACK: LEAD only)
                 }
                 y = (float) s.deep.tick (s.treb.tick (s.mid.tick (s.bass.tick (s.scoop.tick (s.dc.tick (y)))))) * s.pow;
                 const float env = (float) s.sagLP.tick (rect (y));
@@ -647,6 +683,18 @@ private:
         static const float crunchDb[6] = { 5.56f, 1.48f, -1.83f, -4.26f, -5.88f, -6.80f }, leadDb[6] = { -5.88f, -7.69f, -8.70f, -9.15f, -9.25f, -9.15f };
         return fromDb (lerp (gainTable (crunchDb, gain), gainTable (leadDb, gain), lead));
     }
+    // Controls and level tables of the Dark Side amps (RAZOR, IRON, VELVET), in circuit order. compDb: level taken back over
+    // GAIN 0 to 10 in steps of 2, fitted so the three sit at the loudness of STACK; sw1Db: correction while the first switch is on.
+    struct HiGainCtl { int gain, bass, mid, treb, pres, master, sw1, sw2; float gainK; float compDb[6]; float sw1Db; };
+   #ifdef KAHOL_CALIBRATE
+    static inline HiGainCtl kHiGain[3] = {   // dev/render/calib_darkside.cpp rewrites these while it fits them
+   #else
+    static constexpr HiGainCtl kHiGain[3] = {
+   #endif
+        { razorGain,  razorBass,  razorMid,  razorTreble,  razorPres,  razorMaster,  razorTight, razorBright, 1.40f, { -5.12f, -8.18f, -10.12f, -11.24f, -11.84f, -12.14f },  0.01f },
+        { ironGain,   ironBass,   ironMid,   ironTreble,   ironPres,   ironMaster,   ironScoop,  ironDeep,    1.50f, { -6.28f, -8.46f, -9.68f, -10.30f, -10.59f, -10.73f },  1.11f },
+        { velvetGain, velvetBass, velvetMid, velvetTreble, velvetPres, velvetMaster, velvetLong, velvetWarm,  1.30f, { -1.31f, -4.18f, -6.20f, -7.54f, -8.36f, -8.83f }, -1.67f }
+    };
     static float edgeComp (float gain) noexcept
     {
         static const float db[6] = { 0.13f, 0.45f, 1.17f, 2.30f, 3.49f, 4.40f };
@@ -658,7 +706,7 @@ private:
     struct AmpState
     {
         Biquad hp, bright, pm, dc, scoop, bass, mid, treb, deep, sagLP, pres, chp, cres, cdip, cpk, cprox, clp1, clp2, clp3, c1, l1, c2, l2;
-        float pre = 1, pow = 1, trim = 1, level = 0, g2 = 1, lead = 0;
+        float pre = 1, pow = 1, trim = 1, level = 0, g2 = 1, g3 = 1, lead = 0;
     };
 
     std::vector<Biquad*> allFrontFilters()
@@ -781,6 +829,7 @@ private:
             if (s.level <= 1.0e-6f && ! first) continue;
 
             float pre = 1, pow = 1, brightDb = 0, bassDb = 0, midDb = 0, trebDb = 0, deepDb = 0, presDb = 0, scoopDb = V.scoopDb, midF = V.midF, hpF = V.hp, comp = 1;
+            s.g3 = V.g3;
             if (a == Glass)
             {
                 const float v = p[glassVol];
@@ -809,6 +858,42 @@ private:
                 hpF = lerp (V.hp, kStackTightHp, tg);
                 s.lead = ld;
                 comp = stackComp (v, ld);
+            }
+            else if (a >= 4)
+            {
+                // the Dark Side amps: same layout as STACK (gain between the first and second stage), the third stage always in
+                const HiGainCtl& c = kHiGain[a - 4];
+                const float v = p[c.gain], s1 = b[c.sw1], s2 = b[c.sw2];
+                pre = V.pre0; pow = 0.4f * std::pow (10.0f, p[c.master]);
+                s.g2 = V.g2 * std::pow (10.0f, c.gainK * v);
+                s.lead = 1.0f;
+                bassDb = (p[c.bass] - 0.5f) * 22.0f; midDb = (p[c.mid] - 0.5f) * 18.0f; trebDb = (p[c.treb] - 0.5f) * 22.0f;
+                presDb = (p[c.pres] - 0.5f) * 16.0f;
+                const float compDb = gainTable (c.compDb, v) + c.sw1Db * s1;
+                if (a == voxOf (Razor))
+                {
+                    // TIGHT raises the cut ahead of the gain stages, BRIGHT opens the top as on a bright cap that fades with gain
+                    hpF = lerp (V.hp * 0.75f, V.hp, s1);
+                    brightDb = 2.0f + s2 * 4.0f * (1.0f - 0.7f * v);
+                    deepDb = lerp (3.5f, 2.0f, s1);
+                }
+                else if (a == voxOf (Iron))
+                {
+                    // SCOOP is the deep mid cut that defines the heavy sound; FLAT keeps the mids for a thicker rhythm. DEEP adds the low resonance.
+                    scoopDb = lerp (-1.5f, V.scoopDb, s1);
+                    brightDb = 2.5f * (1.0f - 0.6f * v);
+                    deepDb = s2 * 6.0f;
+                }
+                else
+                {
+                    // LONG drives the third stage harder for more sustain; WARM rolls off the top and moves the mid push lower
+                    s.g3 = V.g3 * lerp (1.0f, 2.2f, s1);
+                    brightDb = 3.0f * (1.0f - 0.8f * v) - s2 * 3.0f;
+                    midF = lerp (V.midF, 650.0f, s2);
+                    trebDb -= s2 * 2.5f;
+                    deepDb = 2.0f;
+                }
+                comp = fromDb (compDb);
             }
             else
             {
@@ -982,7 +1067,13 @@ inline const std::vector<Preset>& presets()
         { "Lift Push", Head, { { headGain, .45f }, { headMid, .55f }, { springMix, .2f }, { liftLevel, .45f }, { ampLevel, .47f } }, { { liftOn, true }, { liftGrit, true } } },
         { "Amber Touch", Glass, { { amberGain, .3f }, { springMix, .28f } }, { { amberOn, true } } },
         { "Open Drive", Head, { { duoGain, .42f }, { duoTone, .55f }, { springMix, .2f } }, { { duoOn, true }, { duoOpen, true } } },
-        { "Tremolo Clean", Glass, { { glassVol, .45f }, { glassBass, .4f }, { glassTreble, .5f }, { tremSpeed, .45f }, { tremDepth, .8f }, { ampLevel, .6f } }, { { tremOn, true }, { springOn, false } } }
+        { "Tremolo Clean", Glass, { { glassVol, .45f }, { glassBass, .4f }, { glassTreble, .5f }, { tremSpeed, .45f }, { tremDepth, .8f }, { ampLevel, .6f } }, { { tremOn, true }, { springOn, false } } },
+        // Dark Side amps
+        { "Razor Rhythm", Razor, { { razorGain, .6f }, { razorMid, .55f }, { razorPres, .55f }, { liftLevel, .3f }, { roomMix, .12f }, { roomDecay, .15f } },
+                                 { { liftOn, true }, { springOn, false }, { roomOn, true } } },
+        { "Iron Wall", Iron, { { ironGain, .65f }, { ironBass, .58f }, { ironTreble, .58f } }, { { springOn, false } } },
+        { "Velvet Lead", Velvet, { { velvetGain, .6f }, { velvetMid, .65f }, { echoTime, .58f }, { echoFb, .32f }, { echoMix, .2f }, { roomMix, .2f }, { roomDecay, .45f } },
+                                 { { velvetLong, true }, { springOn, false }, { echoOn, true }, { roomOn, true } } }
     };
     return list;
 }
