@@ -877,7 +877,7 @@ const std::vector<GuideSection>& guideSections()
             { bankKeys, "Bank A, bank B." },
             { "G  H  E  S  T", "GLASS, HEADROOM, EDGE, STACK, TRIO." },
             { "S  R  I  V  B", "On the Dark Side: DARK STACK, RAZOR, IRON, VELVET, BLEND." },
-            { "Space", "Switches between the normal look and Dark Side. Each side comes back with the sound you left it on." },
+            { "9", "Switches between the normal look and Dark Side. Each side comes back with the sound you left it on." },
             { "0", "The next guitar." },
             { "U", "Tuner, on and off." },
             { "Click an effect", "Opens its full panel over a blurred background. Escape or a click outside closes it." },
@@ -1547,8 +1547,9 @@ public:
             if (matchTicks >= 0) { endMatch(); return true; }
             return false;
         }
-        // Space switches between the normal look and Dark Side, each side coming back with the sound you left it on
-        if (code == juce::KeyPress::spaceKey && ! mods.isAnyModifierKeyDown())
+        // 9 switches between the normal look and Dark Side, each side coming back with the sound you left it on.
+        // (Not Space: inside a DAW that is Play.)
+        if (code == '9' && ! mods.isCommandDown() && ! mods.isCtrlDown() && ! mods.isAltDown())
         {
             processor.toggleDarkSide();
             applyTheme();

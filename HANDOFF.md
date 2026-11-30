@@ -24,7 +24,7 @@ Repo: github.com/widenbrightsh-ORI/kahol (private, branch main). Work copy on Or
 - Tuner: key U. Smoother needle.
 - Pedal keys: Shift + L, W, A, D, P toggle LIFT, SWEEP, AMBER, DUO, SLAP.
 - Output: +6 dB range (master up to +12 dB).
-- Light theme softened. Theme 3 = "Dark Side" (charcoal ground, steel panels, warm orange accent). Logo click or Space toggles Dark Side (Space only with no modifier; inside a DAW the plugin takes Space only while its window has the keyboard). Also in the menu under Appearance.
+- Light theme softened. Theme 3 = "Dark Side" (charcoal ground, steel panels, warm orange accent). Logo click or the 9 key toggles Dark Side (not Space, which a DAW uses for Play). Also in the menu under Appearance.
 - Two new factory presets: "Lift Push" and "Tremolo Clean". Board bank B demo presets reworked.
 - Legacy board migration: "Headroom Push" and "Crunch Cleanup" entries in saved boards are skipped on load.
 - Share sounds: menu "Export my sounds..." writes KAHOLSOUNDS XML (.kahol), "Import sounds..." reads it. Factory names are not overwritten.
