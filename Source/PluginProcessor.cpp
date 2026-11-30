@@ -327,6 +327,36 @@ void KaholProcessor::setAmp (int amp)
     setParam ("amp_sel", (float) juce::jlimit (0, kahol::NumAmps - 1, amp));
 }
 
+void KaholProcessor::setLook (int theme)
+{
+    theme = juce::jlimit (0, 3, theme);
+    const int from = getSoundSet();
+    if (uiTheme.load() != 3) normalLook = uiTheme.load();
+    if (theme != 3) normalLook = theme;
+    uiTheme.store (theme);
+    const int to = getSoundSet();
+    if (from == to) return;
+
+    auto& left = side[from];
+    left.p = readParams();
+    left.name = getPresetName(); left.user = isUserPreset();
+    left.preset = presetIndex.load(); left.slot = activeSlot.load(); left.bank = bank.load();
+    left.valid = true;
+
+    const auto& back = side[to];
+    if (back.valid)
+    {
+        bank.store (back.bank);
+        applySound (back.p, false);
+        setCurrent (back.name, back.user, back.preset, back.slot);
+    }
+    else
+    {
+        bank.store (0);
+        loadSlot (0);
+    }
+}
+
 void KaholProcessor::setCurrent (const juce::String& name, bool user, int factoryIndex, int slot)
 {
     {
@@ -505,12 +535,12 @@ bool KaholProcessor::deleteUserPreset (const juce::String& name)
 KaholProcessor::Sound KaholProcessor::factorySlot (int slot)
 {
     // a fresh board: bank A runs from clean to heavy, bank B holds the sounds that answer to how hard you pick.
-    // The Dark Side board: bank A the three high-gain amps from rhythm to lead, bank B the STACK sounds and one free slot.
+    // The Dark Side board holds only Dark Side amps: bank A from rhythm to lead, bank B more of the same.
     static const char* const order[numSlots * numBanks * numSets] = {
         "TRI Clean", "Trio Wide", "Edge Rhythm", "Low Gain Lead", "Dry Crunch", "Wall of Rhythm", "Big and Dirty Lead", "Drift",
         "Edge of Breakup", "Glass Breakup", "Lift Push", "Amber Touch", "Open Drive", "Tremolo Clean", "Sweep Funk", "Slap Shuffle",
         "Razor Rhythm", "Razor Chug", "Iron Wall", "Iron Sludge", "Velvet Crunch", "Velvet Lead", "Dark Blend", "Shimmer Lead",
-        "Razor Lead", "Stack Crunch", "Wall of Rhythm", "Hot Rod Lead", "Dry Crunch", "Big and Dirty Lead", "Classic Rock Lead", "" };
+        "Razor Lead", "Razor Tight", "Iron Lead", "Iron Doom", "Velvet Edge", "Velvet Warm Lead", "Blend Lead", "Blend Wall" };
     Sound sound;
     sound.darkSide = slot >= numSlots * numBanks;
     for (const auto& pr : kahol::presets())
@@ -826,14 +856,41 @@ void KaholProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.setProperty ("bank", bank.load(), nullptr);
     state.setProperty ("guitar", guitar.load(), nullptr);
     state.setProperty ("uiTheme", uiTheme.load(), nullptr);
-    if (auto xml = state.createXml())
-        copyXmlToBinary (*xml, destData);
+    state.setProperty ("normalLook", normalLook, nullptr);
+    auto xml = state.createXml();
+    if (xml == nullptr) return;
+    for (int s = 0; s < numSets; ++s)
+        if (side[s].valid)
+        {
+            Sound sound; sound.p = side[s].p; sound.name = side[s].name; sound.darkSide = s == 1;
+            auto* e = new juce::XmlElement ("SIDE");
+            e->addChildElement (soundToXml (sound).release());
+            e->setAttribute ("side", s); e->setAttribute ("user", side[s].user ? 1 : 0);
+            e->setAttribute ("presetIndex", side[s].preset); e->setAttribute ("slot", side[s].slot); e->setAttribute ("bank", side[s].bank);
+            xml->addChildElement (e);
+        }
+    copyXmlToBinary (*xml, destData);
 }
 
 void KaholProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
     {
+        for (int s = 0; s < numSets; ++s) side[s] = {};
+        while (auto* e = xml->getChildByName ("SIDE"))
+        {
+            Sound sound;
+            const int s = e->getIntAttribute ("side", -1);
+            const auto* body = e->getChildByName ("KAHOLSOUND");
+            if (s >= 0 && s < numSets && body != nullptr && soundFromXml (*body, sound))
+            {
+                auto& m = side[s];
+                m.p = sound.p; m.name = sound.name; m.user = e->getIntAttribute ("user") != 0;
+                m.preset = e->getIntAttribute ("presetIndex", -1); m.slot = e->getIntAttribute ("slot", -1);
+                m.bank = juce::jlimit (0, numBanks - 1, e->getIntAttribute ("bank")); m.valid = true;
+            }
+            xml->removeChildElement (e, true);
+        }
         const auto state = juce::ValueTree::fromXml (*xml);
         if (! state.isValid() || ! state.hasType (apvts.state.getType())) return;
 
@@ -852,6 +909,7 @@ void KaholProcessor::setStateInformation (const void* data, int sizeInBytes)
         lastInput = fp[kahol::inGain]->load();
         guitarSettle = 0;
         uiTheme.store (juce::jlimit (0, 3, (int) state.getProperty ("uiTheme", 0)));
+        normalLook = juce::jlimit (0, 2, (int) state.getProperty ("normalLook", uiTheme.load() == 3 ? 0 : uiTheme.load()));
 
         const auto irPath = state.getProperty ("cabIrPath", juce::String()).toString();
         if (irPath.startsWith ("builtin:")) loadBuiltInIR (irPath.substring (8));
