@@ -1835,23 +1835,27 @@ private:
         // two sections, normal and Dark Side, the look's own first. Each holds its factory sounds, then the user's sounds saved in that look.
         // A factory sound on STACK sits in the normal section unless it was made for the Dark Side board.
         const int own = processor.getSoundSet();
+        // The list opens wide instead of tall: each section starts a new column, and a column holds at most rowsPerColumn rows.
         userNames.clear(); userSets.clear();
+        constexpr int rowsPerColumn = 13;
+        int rows = 0;
+        auto row = [this, &rows] { if (rows == rowsPerColumn) { presetBox.getRootMenu()->addColumnBreak(); rows = 0; } ++rows; };
         for (int k = 0; k < 2; ++k)
         {
             const int set = k == 0 ? own : 1 - own;
-            if (k > 0) presetBox.addSeparator();
-            presetBox.addSectionHeading (set == 1 ? "Dark Side" : "Normal");
+            if (k > 0) { presetBox.getRootMenu()->addColumnBreak(); rows = 0; }
+            row(); presetBox.addSectionHeading (set == 1 ? "Dark Side" : "Normal");
             id = 1;
             for (auto& pr : kahol::presets())
             {
-                if (isDarkSideOnly (pr.amp) == (set == 1)) presetBox.addItem (pr.name, id);
+                if (isDarkSideOnly (pr.amp) == (set == 1)) { row(); presetBox.addItem (pr.name, id); }
                 ++id;
             }
             const auto mine = processor.getUserPresetNames (set);
             if (! mine.isEmpty())
             {
-                presetBox.addSectionHeading (set == 1 ? "My Dark Side sounds" : "My sounds");
-                for (const auto& n : mine) { presetBox.addItem (n, userBase + userNames.size()); userNames.add (n); userSets.add (set); }
+                row(); presetBox.addSectionHeading (set == 1 ? "My Dark Side sounds" : "My sounds");
+                for (const auto& n : mine) { row(); presetBox.addItem (n, userBase + userNames.size()); userNames.add (n); userSets.add (set); }
             }
         }
         shownName = juce::String ("\n");   // forces the next sync to show the current sound again
