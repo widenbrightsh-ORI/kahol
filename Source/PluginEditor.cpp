@@ -860,7 +860,7 @@ const std::vector<GuideSection>& guideSections()
             { "CHORUS", "Stereo chorus: two copies of the sound, slightly delayed and gently detuned, one to each side. RATE is the speed of the sweep, DEPTH how far it detunes." },
             { "SPRING", "Spring reverb in the style of the sixties combos." },
             { "ECHO", "Clean delay. PING bounces the repeats between left and right." },
-            { "ROOM", "Studio reverb, PLATE or HALL. SHIM (shimmer) lays a clean octave-up reverb over the room, and each pass rises another octave into a bright, ringing pad. DECAY sets how long it rings." } } },
+            { "ROOM", "Studio reverb, PLATE or HALL. SHIM (shimmer) lays a soft hall over the room, with a warm octave up that slowly blooms out of its tail. DECAY sets how long it rings." } } },
         { "Sounds, board and banks", 0, {
             { "Sounds", "The list holds the built-in sounds and your own. Save stores everything except INPUT and OUTPUT under a name." },
             { "Board", "Eight buttons for the sounds you switch between. Click one to load it. To put the current sound on a button, press Store and then the button, or hold the button down." },

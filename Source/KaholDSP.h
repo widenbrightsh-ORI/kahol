@@ -480,7 +480,7 @@ struct OctaveShift
 };
 
 // The shimmer's own reverb: an 8-line feedback delay network behind four short diffusers. No early reflections, an even,
-// dense tail, and only 0.1 ms of slow modulation, because more smears the octaves (at 1 ms only a third of the tail stays on pitch).
+// dense tail, and 0.25 ms of slow modulation: enough to soften and widen the octaves, while 1 ms would smear them off pitch.
 struct ShimmerVerb
 {
     static constexpr int K = 8;
@@ -493,7 +493,7 @@ struct ShimmerVerb
         sr = rate;
         static const float ms[K] = { 43.7f, 51.1f, 59.3f, 67.9f, 75.1f, 83.3f, 91.7f, 101.3f };
         static const float hz[K] = { 0.11f, 0.17f, 0.13f, 0.23f, 0.19f, 0.29f, 0.07f, 0.31f };
-        modDepth = (float) (0.0001 * sr);
+        modDepth = (float) (0.00025 * sr);
         for (int k = 0; k < K; ++k)
         {
             len[k] = (int) (ms[k] * 0.001 * sr);
@@ -520,7 +520,7 @@ struct ShimmerVerb
         for (int i = 0; i < 4; ++i)
         {
             float& d = ap[i][(size_t) apW[i]];
-            const float y = d - 0.6f * x; d = x + 0.6f * y; x = y;
+            const float y = d - 0.7f * x; d = x + 0.7f * y; x = y;
             if (++apW[i] >= apLen[i]) apW[i] = 0;
         }
         float o[K], sum = 0.0f;
@@ -543,27 +543,30 @@ struct ShimmerVerb
     }
 };
 
-// SHIMMER: the dry signal and the shimmer tail go through the octave shifter into their own reverb, so each pass rises
-// another octave and fades. Band-limited before the shifter (250 Hz to 5 kHz) and after it (9 kHz), so the octaves stay
-// sweet and never fizzy, and sound the same at any sample rate.
+// SHIMMER: a soft hall with the octave growing out of its tail. The dry signal only feeds the reverb; the octave shifter sits
+// in the feedback path, so the first octave blooms in slowly behind the note instead of sounding as a clear copy, and the
+// next octave up is much quieter again. Band-limited before the shifter (300 Hz to 3.5 kHz) and after it (5 kHz), so the
+// octaves stay warm and never glassy, and sound the same at any sample rate.
 struct Shimmer
 {
     OctaveShift oct; ShimmerVerb verb;
     Biquad hp, lpIn, lpOut;
-    float prev = 0, fb = 0.45f;
+    float prev = 0, fb = 0.4f;
     void prepare (double sr)
     {
         oct.prepare (sr); verb.prepare (sr);
-        hp.set (Biquad::HP, sr, 250.0, -3.0); lpIn.set (Biquad::LP, sr, 5000.0, -3.0); lpOut.set (Biquad::LP, sr, 9000.0, -3.0);
+        hp.set (Biquad::HP, sr, 300.0, -3.0); lpIn.set (Biquad::LP, sr, kLpIn, -3.0); lpOut.set (Biquad::LP, sr, kLpOut, -3.0);
         clear();
     }
+    static constexpr double kLpIn = 3500.0, kLpOut = 5000.0;
     void clear() { oct.clear(); verb.clear(); hp.reset(); lpIn.reset(); lpOut.reset(); prev = 0.0f; }
     // decay is the ROOM DECAY knob, 0 to 1
-    void setDecay (float decay) { verb.setDecay (2.5f + 7.5f * decay, 7000.0f); fb = 0.35f + 0.25f * decay; }
+    void setDecay (float decay) { verb.setDecay (3.0f + 7.0f * decay, 5000.0f); fb = kFb0 + kFb1 * decay; }
+    static constexpr float kFb0 = 0.42f, kFb1 = 0.15f, kDry = 0.7f;
     void tick (float x, float& outL, float& outR) noexcept
     {
-        const float s = oct.tick ((float) lpIn.tick (hp.tick (x + fb * prev)));
-        verb.tick ((float) lpOut.tick (s) + 0.3f * x, outL, outR);
+        const float up = (float) lpOut.tick (oct.tick ((float) lpIn.tick (hp.tick (prev))));
+        verb.tick (kDry * x + fb * up, outL, outR);
         prev = std::tanh (0.5f * (outL + outR));
     }
 };
