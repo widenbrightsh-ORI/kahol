@@ -887,7 +887,6 @@ const std::vector<GuideSection>& guideSections()
             { "9", "Switches between the normal look and Dark Side. Each side comes back with the sound you left it on." },
             { "0", "The next guitar." },
             { "U", "Tuner, on and off." },
-            { "Click an effect", "Opens its full panel over a blurred background. Escape or a click outside closes it." },
             { "Shift L W A D P", "LIFT, SWEEP, AMBER, DUO, SLAP: each pedal on and off." },
             { "Shift O C F V", "OCTA, CRY, PHASE, VIBE on board 2." },
             { "Esc", "Closes this guide." },
@@ -1024,105 +1023,17 @@ void layoutSwitches (juce::OwnedArray<Switch>& switches, juce::Rectangle<int> ar
     }
 }
 
-// Full panel for one effect: opens over a blurred copy of the whole plugin window.
-class ModulePopup final : public juce::Component
-{
-public:
-    ModulePopup (APVTS& state, const ModuleDef& def, const Palette& p, juce::Image backdrop)
-        : pal (p), background (std::move (backdrop)), title (def.name), stomp (state, def.on, p)
-    {
-        for (int k : def.knobs) addAndMakeVisible (*knobs.add (new Knob (state, k, p)));
-        for (int s : def.switches) addAndMakeVisible (*switches.add (new Switch (state, s, p)));
-        addAndMakeVisible (stomp);
-        stomp.onStateChange = [this] { for (auto* k : knobs) k->setLit (stomp.getToggleState()); };
-        for (auto* k : knobs) k->setLit (stomp.getToggleState());
-        close.setButtonText ("Close");
-        close.onClick = [this] { if (onClose) onClose(); };
-        addAndMakeVisible (close);
-    }
-
-    std::function<void()> onClose;
-
-    void paint (juce::Graphics& g) override
-    {
-        g.drawImageAt (background, 0, 0);
-        g.fillAll (juce::Colours::black.withAlpha (0.35f));
-        const auto panel = panelBounds().toFloat();
-        g.setColour (pal.bg);
-        g.fillRoundedRectangle (panel, 14.0f);
-        g.setColour (pal.hairline);
-        g.drawRoundedRectangle (panel.reduced (0.5f), 14.0f, 1.0f);
-        g.setColour (pal.ink);
-        g.setFont (uiFont (22.0f, Weight::bold, -0.02f));
-        g.drawText (title, juce::Rectangle<int> ((int) panel.getX() + 24, (int) panel.getY() + 16, 300, 28), juce::Justification::centredLeft, false);
-    }
-
-    void resized() override
-    {
-        const auto panel = panelBounds();
-        close.setBounds (panel.getRight() - 24 - 70, panel.getY() + 16, 70, 28);
-        auto area = panel.reduced (24).withTrimmedTop (56);
-        stomp.setBounds (area.removeFromTop (32).removeFromLeft (140));
-        area.removeFromTop (14);
-        if (! knobs.isEmpty())
-        {
-            auto row = area.removeFromTop (160);
-            const int cell = row.getWidth() / knobs.size();
-            for (auto* k : knobs) k->setBounds (row.removeFromLeft (cell).reduced (8));
-        }
-        area.removeFromTop (14);
-        layoutSwitches (switches, area.removeFromTop (Switch::height + 12));
-    }
-
-    void mouseDown (const juce::MouseEvent& e) override
-    {
-        if (! panelBounds().contains (e.getPosition()) && onClose) onClose();   // a click outside the panel closes it
-    }
-
-private:
-    juce::Rectangle<int> panelBounds() const
-    {
-        return getLocalBounds().withSizeKeepingCentre (juce::jmin (getWidth() - 40, 640), juce::jmin (getHeight() - 40, 400));
-    }
-
-    const Palette& pal;
-    juce::Image background;
-    juce::String title;
-    Stomp stomp;
-    juce::OwnedArray<Knob> knobs;
-    juce::OwnedArray<Switch> switches;
-    juce::TextButton close;
-};
-
 //==============================================================================
-// Blurs a snapshot of the window, for the effect panel's background.
-juce::Image blurredBackdrop (const juce::Image& source)
-{
-    juce::Image out (source.getFormat(), source.getWidth(), source.getHeight(), true);
-    juce::ImageConvolutionKernel kernel (11);
-    kernel.createGaussianBlur (3.5);
-    kernel.applyToImage (out, source, out.getBounds());
-    return out;
-}
-
 class Module final : public juce::Component
 {
 public:
-    std::function<void (const ModuleDef&)> onOpen;
-
-    Module (APVTS& state, const ModuleDef& def, const Palette& p) : pal (p), name (def.name), stomp (state, def.on, p), moduleDef (&def)
+    Module (APVTS& state, const ModuleDef& def, const Palette& p) : pal (p), name (def.name), stomp (state, def.on, p)
     {
         for (int k : def.knobs) addAndMakeVisible (*knobs.add (new Knob (state, k, p)));
         for (int s : def.switches) addAndMakeVisible (*switches.add (new Switch (state, s, p)));
         addAndMakeVisible (stomp);
         stomp.onStateChange = [this] { refresh(); };
         refresh();
-    }
-
-    // A click on the effect's own empty area opens its full panel. Knobs, switches and the pedal keep their own clicks.
-    void mouseDown (const juce::MouseEvent&) override
-    {
-        if (onOpen && moduleDef != nullptr) onOpen (*moduleDef);
     }
 
     void refresh()
@@ -1178,7 +1089,6 @@ private:
     const Palette& pal;
     juce::String name;
     Stomp stomp;
-    const ModuleDef* moduleDef = nullptr;
     juce::OwnedArray<Knob> knobs;
     juce::OwnedArray<Switch> switches;
     bool lit = false, ready = false;
@@ -1394,13 +1304,11 @@ public:
         for (auto& d : pre)
         {
             auto* m = preModules.add (new Module (state, d, pal));
-            m->onOpen = [this] (const ModuleDef& def) { openModule (def); };
             pedalClip.addAndMakeVisible (*m);
         }
         for (auto& d : pre2)
         {
             auto* m = preModules2.add (new Module (state, d, pal));
-            m->onOpen = [this] (const ModuleDef& def) { openModule (def); };
             pedalClip.addChildComponent (*m);
         }
         for (int i = 0; i < 2; ++i)
@@ -1416,7 +1324,6 @@ public:
         for (auto& d : post)
         {
             auto* m = postModules.add (new Module (state, d, pal));
-            m->onOpen = [this] (const ModuleDef& def) { openModule (def); };
             addAndMakeVisible (*m);
         }
 
@@ -1552,7 +1459,6 @@ public:
 
         if (code == juce::KeyPress::escapeKey)
         {
-            if (popup != nullptr) { closeModule(); return true; }
             if (guide.isVisible()) { showGuide (false); return true; }
             if (matchTicks >= 0) { endMatch(); return true; }
             return false;
@@ -2175,7 +2081,7 @@ private:
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
         const auto area = juce::Rectangle<int> (grid::left, grid::pedalsTitle, grid::width, grid::pedalsRow + grid::moduleHeight - grid::pedalsTitle);
-        const bool sideways = std::abs (w.deltaX) > std::abs (w.deltaY);
+        const bool sideways = std::abs (w.deltaX) > 0.7f * std::abs (w.deltaY);
         if ((! sideways && ! e.mods.isShiftDown()) || ! area.contains (e.getEventRelativeTo (this).getPosition())) return;
         const float dx = sideways ? w.deltaX : w.deltaY;
         const auto now = juce::Time::getMillisecondCounter();
@@ -2183,7 +2089,7 @@ private:
         swipeLast = now;
         if (swipeDone) return;                                               // one switch per gesture, momentum included
         swipeSum += dx;                                                      // fingers left reveal BOARD 2, like turning a page
-        if (w.isSmooth && std::abs (swipeSum) < 0.03f) return;              // a wheel notch switches at once, a trackpad after a short swipe
+        if (w.isSmooth && std::abs (swipeSum) < 0.012f) return;              // a wheel notch switches at once, a trackpad after a short swipe
         swipeDone = true;
         showPedalBoard (swipeSum < 0.0f ? 1 : 0);
     }
@@ -2194,6 +2100,9 @@ private:
     juce::Component pedalClip;
     SlideTicker slideTicker;
     float slidePos = 0.0f;    // 0 shows BOARD 1, 1 shows BOARD 2, in between while sliding
+    float slideFrom = 0.0f;
+    double slideStart = 0.0;
+    static constexpr double slideMs = 380.0;
 
     void placeBoards()
     {
@@ -2208,15 +2117,22 @@ private:
     void slideStep()
     {
         const float target = (float) pedalBoard;
-        slidePos += (target - slidePos) * 0.24f;                              // eases out over about a quarter second
-        if (std::abs (target - slidePos) < 0.003f) { slidePos = target; slideTicker.stopTimer(); }
+        const float t = (float) juce::jlimit (0.0, 1.0, (juce::Time::getMillisecondCounterHiRes() - slideStart) / slideMs);
+        const float ease = 1.0f - std::pow (1.0f - t, 4.0f);                   // quick start, long soft landing
+        slidePos = slideFrom + (target - slideFrom) * ease;
+        if (t >= 1.0f) { slidePos = target; slideTicker.stopTimer(); }
         placeBoards();
     }
 
     void showPedalBoard (int which)
     {
         pedalBoard = juce::jlimit (0, 1, which);
-        if (std::abs ((float) pedalBoard - slidePos) > 0.003f) slideTicker.startTimerHz (60);
+        if (std::abs ((float) pedalBoard - slidePos) > 0.003f)
+        {
+            slideFrom = slidePos;
+            slideStart = juce::Time::getMillisecondCounterHiRes();
+            slideTicker.startTimerHz (60);
+        }
         placeBoards();
         for (int i = 0; i < boardBtns.size(); ++i) boardBtns[i]->setToggleState (i == pedalBoard, juce::dontSendNotification);
         refreshBoardMarks();
@@ -2242,23 +2158,6 @@ private:
     TunerStrip tuner;
     MatchStrip match;
     GuidePanel guide;
-    std::unique_ptr<ModulePopup> popup;
-
-    void openModule (const ModuleDef& def)
-    {
-        if (popup != nullptr) return;
-        auto backdrop = blurredBackdrop (createComponentSnapshot (getLocalBounds(), false));
-        popup = std::make_unique<ModulePopup> (state, def, pal, backdrop);
-        popup->onClose = [this] { closeModule(); };
-        addAndMakeVisible (*popup);
-        popup->setBounds (getLocalBounds());
-        popup->toFront (true);
-    }
-
-    void closeModule()
-    {
-        popup.reset();
-    }
     juce::ComboBox presetBox;
     juce::TextEditor nameEditor;
     juce::TextButton saveBtn { "Save" }, deleteBtn { "Delete" }, storeBtn, tunerBtn, guideBtn, moreBtn, loadIr, clearIr;
