@@ -4,11 +4,14 @@
 
 namespace
 {
+// the shimmer layer's level against the room it sits on
+constexpr float kShimLevel = 1.0f;
+
 juce::String prettyName (const char* key)
 {
     static const std::pair<const char*, const char*> groups[] = {
         { "in", "Input" }, { "out", "Output" }, { "lift", "Lift" }, { "sweep", "Sweep" }, { "amber", "Amber" }, { "duo", "Duo" },
-        { "slap", "Slap" }, { "glass", "Glass" }, { "head", "Headroom" }, { "edge", "Edge" }, { "stack", "Stack" }, { "razor", "Razor" }, { "iron", "Iron" }, { "velvet", "Velvet" }, { "blend", "Blend" }, { "trio", "Trio" }, { "amp", "Amp" },
+        { "slap", "Slap" }, { "glass", "Glass" }, { "head", "Headroom" }, { "edge", "Edge" }, { "stack", "Stack" }, { "hstack", "Dark Stack" }, { "razor", "Razor" }, { "iron", "Iron" }, { "velvet", "Velvet" }, { "blend", "Blend" }, { "trio", "Trio" }, { "amp", "Amp" },
         { "cab", "Mic" }, { "comp", "Squeeze" }, { "trem", "Sway" }, { "chorus", "Chorus" }, { "spring", "Spring" }, { "echo", "Echo" }, { "room", "Room" }
     };
     const auto k = juce::String (key);
@@ -52,7 +55,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout KaholProcessor::createLayout
     }
 
     params.push_back (std::make_unique<juce::AudioParameterChoice> (
-        juce::ParameterID { "amp_sel", 1 }, "Amp", juce::StringArray { "GLASS", "HEADROOM", "EDGE", "TRIO", "STACK", "RAZOR", "IRON", "VELVET", "BLEND" }, first.amp));
+        juce::ParameterID { "amp_sel", 1 }, "Amp", juce::StringArray { "GLASS", "HEADROOM", "EDGE", "TRIO", "STACK", "RAZOR", "IRON", "VELVET", "BLEND", "DARK STACK" }, first.amp));
 
     return { params.begin(), params.end() };
 }
@@ -121,13 +124,8 @@ void KaholProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     roomConv.prepare ({ sampleRate, (juce::uint32) maxBlock, 2 });
     cabConv.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
     roomConv.reset(); cabConv.reset();
-    for (int c = 0; c < 2; ++c)
-    {
-        shimUp[c].prepare (sampleRate);
-        shimHP[c].set (kahol::Biquad::HP, sampleRate, 180.0, -3.0);
-        shimLP[c].set (kahol::Biquad::LP, sampleRate, 6000.0, -3.0);
-        shimQueue[c].assign ((size_t) maxBlock, 0.0f);
-    }
+    shimmer.prepare (sampleRate);
+    shimBuf.setSize (2, maxBlock, false, true, true);
     resetShimmer();
     roomActive = false;
 
@@ -207,34 +205,27 @@ void KaholProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
                 wl[i] = preL.read (pre); preL.write (L[i]);
                 wr[i] = preR.read (pre); preR.write (R[i]);
             }
-            // SHIMMER: the reverb's own tail, an octave up, goes back into the reverb, so each pass rises another octave.
-            // The loop runs one block late (a fixed queue of maxBlock samples), which only adds a few ms of pre-delay to each pass.
+            // SHIMMER: a clean octave-up reverb of its own (kahol::Shimmer), fed by the same pre-delayed signal and laid over the room.
+            // It keeps running for its tail when switched off, and is cleared once that has faded.
             const float shim = p.b[kahol::roomShimmer] ? 1.0f : 0.0f;
             shimMix += (shim - shimMix) * juce::jmin (1.0f, (float) n / (0.05f * (float) sr));
-            if (shimMix > 1.0e-3f)
-                for (int i = 0; i < n; ++i)
-                {
-                    wl[i] += shimMix * shimQueue[0][(size_t) shimRead];
-                    wr[i] += shimMix * shimQueue[1][(size_t) shimRead];
-                    if (++shimRead >= maxBlock) shimRead = 0;
-                }
+            const bool shimRun = shim > 0.0f || shimActive;
+            float* sl = shimBuf.getWritePointer (0);
+            float* sr2 = shimBuf.getWritePointer (1);
+            if (shimRun)
+            {
+                if (! shimActive) { shimmer.clear(); shimActive = true; }
+                shimmer.setDecay (p.f[kahol::roomDecay]);
+                float peak = 0.0f;
+                for (int i = 0; i < n; ++i) { shimmer.tick (shimMix * 0.5f * (wl[i] + wr[i]), sl[i], sr2[i]); peak = juce::jmax (peak, std::abs (sl[i])); }
+                if (shim == 0.0f && shimMix < 1.0e-4f && peak < 1.0e-6f) resetShimmer();
+            }
             float* wetChannels[2] = { wl, wr };
             juce::dsp::AudioBlock<float> wetBlock (wetChannels, 2, (size_t) n);
             juce::dsp::ProcessContextReplacing<float> context (wetBlock);
             roomConv.process (context);
-            if (shimMix > 1.0e-3f)
-            {
-                const float fb = kahol::lerp (0.6f, 0.9f, p.f[kahol::roomDecay]);
-                for (int i = 0; i < n; ++i)
-                {
-                    const float a = (float) shimLP[0].tick (shimHP[0].tick (shimUp[0].tick (wl[i])));
-                    const float b = (float) shimLP[1].tick (shimHP[1].tick (shimUp[1].tick (wr[i])));
-                    shimQueue[0][(size_t) shimWrite] = std::tanh (fb * b);   // crossed over, for a wider tail
-                    shimQueue[1][(size_t) shimWrite] = std::tanh (fb * a);
-                    if (++shimWrite >= maxBlock) shimWrite = 0;
-                }
-            }
-            else if (shimRead != shimWrite || shimMix > 0.0f) { resetShimmer(); shimMix = 0.0f; }
+            if (shimRun)
+                for (int i = 0; i < n; ++i) { wl[i] += kShimLevel * sl[i]; wr[i] += kShimLevel * sr2[i]; }
             for (int i = 0; i < n; ++i) { L[i] += wet * wl[i]; R[i] += wet * wr[i]; }
         }
         else
@@ -334,6 +325,36 @@ void KaholProcessor::setParam (const juce::String& id, float value)
 void KaholProcessor::setAmp (int amp)
 {
     setParam ("amp_sel", (float) juce::jlimit (0, kahol::NumAmps - 1, amp));
+}
+
+void KaholProcessor::setLook (int theme)
+{
+    theme = juce::jlimit (0, 3, theme);
+    const int from = getSoundSet();
+    if (uiTheme.load() != 3) normalLook = uiTheme.load();
+    if (theme != 3) normalLook = theme;
+    uiTheme.store (theme);
+    const int to = getSoundSet();
+    if (from == to) return;
+
+    auto& left = side[from];
+    left.p = readParams();
+    left.name = getPresetName(); left.user = isUserPreset();
+    left.preset = presetIndex.load(); left.slot = activeSlot.load(); left.bank = bank.load();
+    left.valid = true;
+
+    const auto& back = side[to];
+    if (back.valid)
+    {
+        bank.store (back.bank);
+        applySound (back.p, false);
+        setCurrent (back.name, back.user, back.preset, back.slot);
+    }
+    else
+    {
+        bank.store (0);
+        loadSlot (0);
+    }
 }
 
 void KaholProcessor::setCurrent (const juce::String& name, bool user, int factoryIndex, int slot)
@@ -514,12 +535,12 @@ bool KaholProcessor::deleteUserPreset (const juce::String& name)
 KaholProcessor::Sound KaholProcessor::factorySlot (int slot)
 {
     // a fresh board: bank A runs from clean to heavy, bank B holds the sounds that answer to how hard you pick.
-    // The Dark Side board: bank A the three high-gain amps from rhythm to lead, bank B the STACK sounds and one free slot.
+    // The Dark Side board holds only Dark Side amps: bank A from rhythm to lead, bank B more of the same.
     static const char* const order[numSlots * numBanks * numSets] = {
         "TRI Clean", "Trio Wide", "Edge Rhythm", "Low Gain Lead", "Dry Crunch", "Wall of Rhythm", "Big and Dirty Lead", "Drift",
         "Edge of Breakup", "Glass Breakup", "Lift Push", "Amber Touch", "Open Drive", "Tremolo Clean", "Sweep Funk", "Slap Shuffle",
-        "Razor Rhythm", "Razor Chug", "Iron Wall", "Iron Sludge", "Velvet Crunch", "Velvet Lead", "Dark Blend", "Shimmer Lead",
-        "Razor Lead", "Stack Crunch", "Wall of Rhythm", "Hot Rod Lead", "Dry Crunch", "Big and Dirty Lead", "Classic Rock Lead", "" };
+        "Razor Rhythm", "Hot Stack Rhythm", "Iron Wall", "Iron Sludge", "Velvet Crunch", "Velvet Lead", "Dark Blend", "Shimmer Lead",
+        "Razor Lead", "Razor Tight", "Iron Lead", "Iron Doom", "Hot Stack Lead", "Velvet Warm Lead", "Blend Lead", "Blend Wall" };
     Sound sound;
     sound.darkSide = slot >= numSlots * numBanks;
     for (const auto& pr : kahol::presets())
@@ -835,14 +856,41 @@ void KaholProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.setProperty ("bank", bank.load(), nullptr);
     state.setProperty ("guitar", guitar.load(), nullptr);
     state.setProperty ("uiTheme", uiTheme.load(), nullptr);
-    if (auto xml = state.createXml())
-        copyXmlToBinary (*xml, destData);
+    state.setProperty ("normalLook", normalLook, nullptr);
+    auto xml = state.createXml();
+    if (xml == nullptr) return;
+    for (int s = 0; s < numSets; ++s)
+        if (side[s].valid)
+        {
+            Sound sound; sound.p = side[s].p; sound.name = side[s].name; sound.darkSide = s == 1;
+            auto* e = new juce::XmlElement ("SIDE");
+            e->addChildElement (soundToXml (sound).release());
+            e->setAttribute ("side", s); e->setAttribute ("user", side[s].user ? 1 : 0);
+            e->setAttribute ("presetIndex", side[s].preset); e->setAttribute ("slot", side[s].slot); e->setAttribute ("bank", side[s].bank);
+            xml->addChildElement (e);
+        }
+    copyXmlToBinary (*xml, destData);
 }
 
 void KaholProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
     {
+        for (int s = 0; s < numSets; ++s) side[s] = {};
+        while (auto* e = xml->getChildByName ("SIDE"))
+        {
+            Sound sound;
+            const int s = e->getIntAttribute ("side", -1);
+            const auto* body = e->getChildByName ("KAHOLSOUND");
+            if (s >= 0 && s < numSets && body != nullptr && soundFromXml (*body, sound))
+            {
+                auto& m = side[s];
+                m.p = sound.p; m.name = sound.name; m.user = e->getIntAttribute ("user") != 0;
+                m.preset = e->getIntAttribute ("presetIndex", -1); m.slot = e->getIntAttribute ("slot", -1);
+                m.bank = juce::jlimit (0, numBanks - 1, e->getIntAttribute ("bank")); m.valid = true;
+            }
+            xml->removeChildElement (e, true);
+        }
         const auto state = juce::ValueTree::fromXml (*xml);
         if (! state.isValid() || ! state.hasType (apvts.state.getType())) return;
 
@@ -861,6 +909,7 @@ void KaholProcessor::setStateInformation (const void* data, int sizeInBytes)
         lastInput = fp[kahol::inGain]->load();
         guitarSettle = 0;
         uiTheme.store (juce::jlimit (0, 3, (int) state.getProperty ("uiTheme", 0)));
+        normalLook = juce::jlimit (0, 2, (int) state.getProperty ("normalLook", uiTheme.load() == 3 ? 0 : uiTheme.load()));
 
         const auto irPath = state.getProperty ("cabIrPath", juce::String()).toString();
         if (irPath.startsWith ("builtin:")) loadBuiltInIR (irPath.substring (8));

@@ -54,6 +54,10 @@ public:
     // Sounds and the board come in two sets: the normal looks and Dark Side. The set that shows follows the look.
     static constexpr int numSets = 2;
     int getSoundSet() const                                 { return uiTheme.load() == 3 ? 1 : 0; }
+    // Changes the look. Crossing into or out of Dark Side keeps the sound you leave on that side and brings back the one
+    // you last left on the other side (the first slot of its bank A the first time). Message thread only.
+    void setLook (int theme);
+    void toggleDarkSide()                                   { setLook (uiTheme.load() == 3 ? normalLook : 3); }
     juce::StringArray getUserPresetNames (int set = -1) const;   // -1: both sets
     bool saveUserPreset (const juce::String& name);         // the current sound, under this name
     bool loadUserPreset (const juce::String& name);
@@ -121,6 +125,11 @@ private:
     void storeGuitar (int index, bool takeInputFromKnob);
     void setCurrent (const juce::String& name, bool user, int factoryIndex, int slot);
 
+    // the sound each side was left with: 0 the normal looks, 1 Dark Side
+    struct SideMemory { kahol::Params p; juce::String name; bool user = false, valid = false; int preset = -1, slot = -1, bank = 0; };
+    SideMemory side[numSets];
+    int normalLook = 0;   // the look to go back to when leaving Dark Side
+
     std::atomic<float>* fp[kahol::NF] {};
     std::atomic<float>* bp[kahol::NB] {};
     std::atomic<float>* ampParam = nullptr;
@@ -129,18 +138,12 @@ private:
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler;
     juce::dsp::Convolution roomConv, cabConv;
     kahol::Delay preL, preR;
-    // ROOM's SHIMMER loop: octave-up shifters, filters and the one-block queue that carries the tail back into the reverb
-    kahol::OctaveUp shimUp[2];
-    kahol::Biquad shimHP[2], shimLP[2];
-    std::vector<float> shimQueue[2];
-    int shimRead = 0, shimWrite = 0;
+    // ROOM's SHIMMER: its own octave-up reverb, layered over the room
+    kahol::Shimmer shimmer;
     float shimMix = 0.0f;
-    void resetShimmer()
-    {
-        for (int c = 0; c < 2; ++c) { shimUp[c].clear(); shimHP[c].reset(); shimLP[c].reset(); std::fill (shimQueue[c].begin(), shimQueue[c].end(), 0.0f); }
-        shimRead = shimWrite = 0;
-    }
-    juce::AudioBuffer<float> work, wetBuf;
+    bool shimActive = false;
+    void resetShimmer() { shimmer.clear(); shimActive = false; }
+    juce::AudioBuffer<float> work, wetBuf, shimBuf;
 
     double sr = 48000.0;
     int maxBlock = 512;

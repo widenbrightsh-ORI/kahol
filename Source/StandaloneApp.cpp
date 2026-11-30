@@ -104,11 +104,11 @@ private:
             // the letter after each name is its key
             static const struct { const char* text; int amp; } amps[] = {
                 { "GLASS   (G)", kahol::Glass }, { "HEADROOM   (H)", kahol::Head }, { "EDGE   (E)", kahol::Edge }, { "STACK   (S)", kahol::Stack }, { "TRIO   (T)", kahol::Trio },
-                { "RAZOR   (R)", kahol::Razor }, { "IRON   (I)", kahol::Iron }, { "VELVET   (V)", kahol::Velvet }, { "BLEND   (B)", kahol::Blend } };
+                { "DARK STACK   (S)", kahol::HiStack }, { "RAZOR   (R)", kahol::Razor }, { "IRON   (I)", kahol::Iron }, { "VELVET   (V)", kahol::Velvet }, { "BLEND   (B)", kahol::Blend } };
             const int current = processor != nullptr ? juce::roundToInt (processor->apvts.getRawParameterValue ("amp_sel")->load()) : -1;
             for (const auto& a : amps)
             {
-                if (a.amp == kahol::Razor) menu.addSeparator();   // the Dark Side amps
+                if (a.amp == kahol::HiStack) menu.addSeparator();   // the Dark Side amps
                 menu.addItem (ampItem + a.amp, a.text, true, a.amp == current);
             }
         }
@@ -141,7 +141,7 @@ private:
         else if (processor == nullptr) return;
         else if (itemId >= ampItem && itemId < ampItem + kahol::NumAmps) processor->setAmp (itemId - ampItem);
         else if (itemId >= guitarItem && itemId < guitarItem + KaholProcessor::numGuitars) processor->setGuitar (itemId - guitarItem);
-        else if (itemId >= themeItem && itemId < themeItem + 4) processor->uiTheme.store (itemId - themeItem);
+        else if (itemId >= themeItem && itemId < themeItem + 4) processor->setLook (itemId - themeItem);
         else if (auto* ed = editor())
         {
             if (itemId == matchItem) ed->matchInputLevel();

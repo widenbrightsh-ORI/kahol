@@ -74,7 +74,7 @@ int main()
     const auto r = riff();
     struct A { const char* name; int amp; int gain; };
     const A amps[] = { { "GLASS", Glass, glassVol }, { "HEAD", Head, headGain }, { "EDGE", Edge, edgeGain }, { "STACK", Stack, stackGain },
-                       { "RAZOR", Razor, razorGain }, { "IRON", Iron, ironGain }, { "VELVET", Velvet, velvetGain } };
+                       { "RAZOR", Razor, razorGain }, { "IRON", Iron, ironGain }, { "VELVET", Velvet, velvetGain }, { "DKSTACK", HiStack, hstackGain } };
     std::printf ("amp     gain  level  spread  attack(soft/hard)   THD%% at -36 -30 -24 -18 -12 -6 0 dBFS\n");
     for (const auto& a : amps)
         for (float g : { 0.3f, 0.5f, 0.7f })

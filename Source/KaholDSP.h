@@ -105,7 +105,13 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (chorusRate,  "chorus.rate",   "RATE",     0.35f,      FmtChorusHz) \
     X (chorusDepth, "chorus.depth",  "DEPTH",    0.5f,       Fmt10)      \
     X (chorusMix,   "chorus.mix",    "MIX",      0.5f,       Fmt10)      \
-    X (blendStack,  "blend.stack",   "STACK",    0.25f,       Fmt10)
+    X (blendStack,  "blend.stack",   "D.STACK",    0.25f,       Fmt10)      \
+    X (hstackGain,  "hstack.gain",   "GAIN",     0.6f,       Fmt10)      \
+    X (hstackBass,  "hstack.bass",   "BASS",     0.5f,       Fmt10)      \
+    X (hstackMid,   "hstack.mid",    "MID",      0.5f,       Fmt10)      \
+    X (hstackTreble,"hstack.treble", "TREBLE",   0.5f,       Fmt10)      \
+    X (hstackPres,  "hstack.pres",   "PRESENCE", 0.5f,       Fmt10)      \
+    X (hstackMaster,"hstack.master", "MASTER",   0.5f,       Fmt10)
 
 #define KAHOL_BOOLS(X) \
     X (liftOn,      "lift.on",      "LIFT",     false, "OFF",    "ON")       \
@@ -141,7 +147,9 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (ironDeep,    "iron.deep",    "DEEP",     true,  "FLAT",   "DEEP")     \
     X (velvetLong,  "velvet.long",  "SUSTAIN",  false, "NORMAL", "LONG")     \
     X (velvetWarm,  "velvet.warm",  "VOICE",    false, "OPEN",   "WARM")     \
-    X (chorusOn,    "chorus.on",    "CHORUS",   false, "OFF",    "ON")
+    X (chorusOn,    "chorus.on",    "CHORUS",   false, "OFF",    "ON")       \
+    X (hstackTight, "hstack.tight", "LOW END",  true,  "OPEN",   "TIGHT")    \
+    X (hstackBright,"hstack.bright","BRIGHT",   false, "NORMAL", "BRIGHT")
 
 #define X(e, k, l, d, f) e,
 enum F : int { KAHOL_FLOATS (X) NF };
@@ -163,11 +171,13 @@ static const BoolDesc kBools[NB] = { KAHOL_BOOLS (X) };
 // TRIO plays the first three amps together. Amps added later are appended, so the earlier numbers stay stable for saved sessions.
 // RAZOR, IRON and VELVET are the Dark Side set: modern tight high gain, heavy high gain, and a singing lead amp.
 // BLEND is the Dark Side's TRIO: STACK, RAZOR, IRON and VELVET side by side.
-enum Amp : int { Glass = 0, Head, Edge, Trio, Stack, Razor, Iron, Velvet, Blend, NumAmps };
-static const char* const kAmpKeys[NumAmps] = { "glass", "head", "edge", "trio", "stack", "razor", "iron", "velvet", "blend" };
-static constexpr int kNumVox = 7;                                   // amp circuits: glass, head, edge, stack, razor, iron, velvet
-inline int voxOf (int amp) noexcept { return amp < Trio ? amp : amp - 1; }   // TRIO and BLEND have no circuit of their own
-inline bool isDarkSideAmp (int amp) noexcept { return amp == Stack || amp >= Razor; }   // STACK belongs to both sets
+// HiStack is the Dark Side's STACK: the same amp with a hotter, always-on third stage, and its own settings.
+enum Amp : int { Glass = 0, Head, Edge, Trio, Stack, Razor, Iron, Velvet, Blend, HiStack, NumAmps };
+static const char* const kAmpKeys[NumAmps] = { "glass", "head", "edge", "trio", "stack", "razor", "iron", "velvet", "blend", "hstack" };
+static constexpr int kNumVox = 8;                                   // amp circuits: glass, head, edge, stack, razor, iron, velvet, hi stack
+// TRIO and BLEND have no circuit of their own
+inline int voxOf (int amp) noexcept { return amp < Trio ? amp : (amp == HiStack ? 7 : (amp == Blend ? -1 : amp - 1)); }
+inline bool isDarkSideAmp (int amp) noexcept { return amp >= Razor; }
 inline bool isDarkSideOnly (int amp) noexcept { return amp >= Razor; }
 
 struct Params
@@ -389,36 +399,173 @@ inline std::vector<float> roomIR (double sr, float decay, bool hall, uint32_t se
     return out;
 }
 
-// SHIMMER: an octave-up pitch shifter for the reverb's feedback loop. Two read taps sweep through a short delay at twice the
-// write speed, each faded in and out with a sine-squared window, half a cycle apart so the fades always sum to one.
-struct OctaveUp
+// In-place radix-2 FFT on interleaved re/im (size a power of two).
+inline void fftInPlace (std::vector<float>& re, std::vector<float>& im, bool inverse) noexcept
 {
+    const int n = (int) re.size();
+    for (int i = 1, j = 0; i < n; ++i)
+    {
+        int bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) { std::swap (re[(size_t) i], re[(size_t) j]); std::swap (im[(size_t) i], im[(size_t) j]); }
+    }
+    for (int len = 2; len <= n; len <<= 1)
+    {
+        const double ang = 2.0 * kPi / len * (inverse ? 1.0 : -1.0);
+        const double wr0 = std::cos (ang), wi0 = std::sin (ang);
+        for (int i = 0; i < n; i += len)
+        {
+            double wr = 1.0, wi = 0.0;
+            for (int k = 0; k < len / 2; ++k)
+            {
+                const size_t u = (size_t) (i + k), v = (size_t) (i + k + len / 2);
+                const float xr = (float) (re[v] * wr - im[v] * wi), xi = (float) (re[v] * wi + im[v] * wr);
+                re[v] = re[u] - xr; im[v] = im[u] - xi; re[u] += xr; im[u] += xi;
+                const double t = wr * wr0 - wi * wi0; wi = wr * wi0 + wi * wr0; wr = t;
+            }
+        }
+    }
+}
+
+// Octave up for the shimmer. Short-time spectrum, every bin k moves to bin 2k with its phase doubled, which keeps each
+// partial phase-continuous from frame to frame, so the octave is a steady, clean tone (no grain warble).
+// The bin in between takes the mean magnitude and the doubled phase plus pi (neighbouring bins of one partial differ by pi).
+// About 85 ms of latency (4096 at 44.1/48 kHz), which inside a reverb only acts as pre-delay. Junk is about 40 dB under the octave.
+struct OctaveShift
+{
+    int N = 4096, H = 512, fill = 0;
+    float gain = 1.0f;
+    std::vector<float> in, out, win, re, im, yr, yi;
     void prepare (double sr)
     {
-        W = std::max (64, (int) (sr * 0.05));
-        int size = 1; while (size < W + 8) size <<= 1;
-        buf.assign ((size_t) size, 0.0f); mask = size - 1; w = 0; ph = 0;
+        N = sr > 140000 ? 16384 : (sr > 70000 ? 8192 : 4096); H = N / 8;
+        in.assign ((size_t) N, 0.0f); out.assign ((size_t) N, 0.0f); win.resize ((size_t) N);
+        re.assign ((size_t) N, 0.0f); im.assign ((size_t) N, 0.0f); yr.assign ((size_t) N, 0.0f); yi.assign ((size_t) N, 0.0f);
+        for (int i = 0; i < N; ++i) win[(size_t) i] = (float) (0.5 - 0.5 * std::cos (2.0 * kPi * i / N));
+        gain = (1.0f / 3.0f) * 0.871f / (float) N;   // Hann twice at 8x overlap sums to 3; 0.871 (-1.2 dB) brings the octave to the input's level
+        fill = 0;
     }
-    void clear() { std::fill (buf.begin(), buf.end(), 0.0f); ph = 0; }
+    void clear() { std::fill (in.begin(), in.end(), 0.0f); std::fill (out.begin(), out.end(), 0.0f); fill = 0; }
     float tick (float x) noexcept
     {
-        buf[(size_t) w] = x;
-        ph += 1.0 / W; if (ph >= 1.0) ph -= 1.0;
-        float out = 0.0f;
-        for (int k = 0; k < 2; ++k)
-        {
-            double p = ph + 0.5 * k; if (p >= 1.0) p -= 1.0;
-            const double d = 1.0 + (W - 2) * (1.0 - p);
-            const double pos = (double) w - d + (double) (mask + 1);
-            const int i0 = (int) pos; const float fr = (float) (pos - i0);
-            const float a = buf[(size_t) (i0 & mask)], b = buf[(size_t) ((i0 + 1) & mask)];
-            const float s = (float) std::sin (kPi * p);
-            out += (a + fr * (b - a)) * s * s;
-        }
-        w = (w + 1) & mask;
-        return out;
+        in[(size_t) (N - H + fill)] = x;
+        const float y = out[(size_t) fill];
+        if (++fill == H) { fill = 0; frame(); }
+        return y;
     }
-    std::vector<float> buf; int W = 2400, mask = 0, w = 0; double ph = 0;
+    void frame() noexcept
+    {
+        for (int i = 0; i < N; ++i) { re[(size_t) i] = in[(size_t) i] * win[(size_t) i]; im[(size_t) i] = 0.0f; }
+        fftInPlace (re, im, false);
+        std::fill (yr.begin(), yr.end(), 0.0f); std::fill (yi.begin(), yi.end(), 0.0f);
+        const int half = N / 2;
+        for (int k = 1; 2 * k + 1 < half; ++k)
+        {
+            const float ar = re[(size_t) k], ai = im[(size_t) k];
+            const float ma = std::sqrt (ar * ar + ai * ai);
+            if (ma < 1.0e-12f) continue;
+            const float mb = std::sqrt (re[(size_t) k + 1] * re[(size_t) k + 1] + im[(size_t) k + 1] * im[(size_t) k + 1]);
+            const float ur = ar / ma, ui = ai / ma, dr = ur * ur - ui * ui, di = 2.0f * ur * ui;   // unit phasor, doubled
+            yr[(size_t) (2 * k)] = ma * dr; yi[(size_t) (2 * k)] = ma * di;
+            const float mm = 0.5f * (ma + mb);
+            yr[(size_t) (2 * k + 1)] = -mm * dr; yi[(size_t) (2 * k + 1)] = -mm * di;
+        }
+        for (int k = 1; k < half; ++k) { yr[(size_t) (N - k)] = yr[(size_t) k]; yi[(size_t) (N - k)] = -yi[(size_t) k]; }
+        fftInPlace (yr, yi, true);
+        for (int i = 0; i < N; ++i) out[(size_t) i] += yr[(size_t) i] * win[(size_t) i] * gain;
+        std::copy (out.begin() + H, out.end(), out.begin()); std::fill (out.end() - H, out.end(), 0.0f);
+        std::copy (in.begin() + H, in.end(), in.begin());
+    }
+};
+
+// The shimmer's own reverb: an 8-line feedback delay network behind four short diffusers. No early reflections, an even,
+// dense tail, and only 0.1 ms of slow modulation, because more smears the octaves (at 1 ms only a third of the tail stays on pitch).
+struct ShimmerVerb
+{
+    static constexpr int K = 8;
+    std::vector<float> line[K]; int len[K] {}, mask[K] {}, w[K] {};
+    float g[K] {}, lp[K] {}, damp = 0.3f, modPh[K] {}, modInc[K] {}, modDepth = 0.0f;
+    std::vector<float> ap[4]; int apLen[4] {}, apW[4] {};
+    double sr = 48000.0;
+    void prepare (double rate)
+    {
+        sr = rate;
+        static const float ms[K] = { 43.7f, 51.1f, 59.3f, 67.9f, 75.1f, 83.3f, 91.7f, 101.3f };
+        static const float hz[K] = { 0.11f, 0.17f, 0.13f, 0.23f, 0.19f, 0.29f, 0.07f, 0.31f };
+        modDepth = (float) (0.0001 * sr);
+        for (int k = 0; k < K; ++k)
+        {
+            len[k] = (int) (ms[k] * 0.001 * sr);
+            int size = 1; while (size < len[k] + (int) modDepth * 2 + 4) size <<= 1;
+            line[k].assign ((size_t) size, 0.0f); mask[k] = size - 1; w[k] = 0; lp[k] = 0.0f;
+            modPh[k] = 0.7f * (float) k; modInc[k] = (float) (2.0 * kPi * hz[k] / sr);
+        }
+        static const float apMs[4] = { 4.77f, 3.59f, 12.73f, 9.31f };
+        for (int i = 0; i < 4; ++i) { apLen[i] = std::max (1, (int) (apMs[i] * 0.001 * sr)); ap[i].assign ((size_t) apLen[i], 0.0f); apW[i] = 0; }
+        setDecay (4.0f, 7000.0f);
+    }
+    void setDecay (float t60, float dampHz)
+    {
+        for (int k = 0; k < K; ++k) g[k] = (float) std::pow (10.0, -3.0 * len[k] / (t60 * sr));
+        damp = (float) std::exp (-2.0 * kPi * dampHz / sr);
+    }
+    void clear()
+    {
+        for (int k = 0; k < K; ++k) { std::fill (line[k].begin(), line[k].end(), 0.0f); lp[k] = 0.0f; }
+        for (int i = 0; i < 4; ++i) std::fill (ap[i].begin(), ap[i].end(), 0.0f);
+    }
+    void tick (float x, float& outL, float& outR) noexcept
+    {
+        for (int i = 0; i < 4; ++i)
+        {
+            float& d = ap[i][(size_t) apW[i]];
+            const float y = d - 0.6f * x; d = x + 0.6f * y; x = y;
+            if (++apW[i] >= apLen[i]) apW[i] = 0;
+        }
+        float o[K], sum = 0.0f;
+        for (int k = 0; k < K; ++k)
+        {
+            modPh[k] += modInc[k]; if (modPh[k] > 2.0f * (float) kPi) modPh[k] -= 2.0f * (float) kPi;
+            const float pos = (float) w[k] - ((float) len[k] - modDepth * (1.0f + std::sin (modPh[k]))) + (float) (mask[k] + 1);
+            const int i0 = (int) pos; const float fr = pos - (float) i0;
+            const float a = line[k][(size_t) (i0 & mask[k])], b = line[k][(size_t) ((i0 + 1) & mask[k])];
+            const float v = (a + fr * (b - a)) * g[k];
+            lp[k] = v + damp * (lp[k] - v); o[k] = lp[k]; sum += o[k];
+        }
+        outL = 0.5f * (o[0] - o[2] + o[4] - o[6]); outR = 0.5f * (o[1] - o[3] + o[5] - o[7]);
+        const float hh = sum * (2.0f / K);   // Householder feedback
+        for (int k = 0; k < K; ++k)
+        {
+            line[k][(size_t) w[k]] = o[k] - hh + ((k & 1) ? -0.5f * x : 0.5f * x);
+            w[k] = (w[k] + 1) & mask[k];
+        }
+    }
+};
+
+// SHIMMER: the dry signal and the shimmer tail go through the octave shifter into their own reverb, so each pass rises
+// another octave and fades. Band-limited before the shifter (250 Hz to 5 kHz) and after it (9 kHz), so the octaves stay
+// sweet and never fizzy, and sound the same at any sample rate.
+struct Shimmer
+{
+    OctaveShift oct; ShimmerVerb verb;
+    Biquad hp, lpIn, lpOut;
+    float prev = 0, fb = 0.45f;
+    void prepare (double sr)
+    {
+        oct.prepare (sr); verb.prepare (sr);
+        hp.set (Biquad::HP, sr, 250.0, -3.0); lpIn.set (Biquad::LP, sr, 5000.0, -3.0); lpOut.set (Biquad::LP, sr, 9000.0, -3.0);
+        clear();
+    }
+    void clear() { oct.clear(); verb.clear(); hp.reset(); lpIn.reset(); lpOut.reset(); prev = 0.0f; }
+    // decay is the ROOM DECAY knob, 0 to 1
+    void setDecay (float decay) { verb.setDecay (2.5f + 7.5f * decay, 7000.0f); fb = 0.35f + 0.25f * decay; }
+    void tick (float x, float& outL, float& outR) noexcept
+    {
+        const float s = oct.tick ((float) lpIn.tick (hp.tick (x + fb * prev)));
+        verb.tick ((float) lpOut.tick (s) + 0.3f * x, outL, outR);
+        prev = std::tanh (0.5f * (outL + outR));
+    }
 };
 
 //==============================================================================
@@ -448,7 +595,10 @@ static const Voicing kVox[kNumVox] = {
       800, 90, 7000, 0.7f, 7.0f, 2, 2.2f, 35, 5500, 6.0f, 4.0f, 3, 1.6f },
     // VELVET: a singing lead amp. Mid-forward, rounder top, soft power stage with lots of sag, so the notes bloom and hold.
     { 80, 1600, 6,  3.0f, 2, 1.4f, 600, .6f, -1.5f, 120, 900, 2800, 2.0f, 2, .6f, 1.0f, 1.2f, 1.265f,   85, 1.0f, 110, 3.0f, 450, -2, 2400, 2.0f, 4200,
-      850, 120, 5500, 0.5f, 5.0f, 2, 1.6f, 50, 4800, 3.0f, 4.0f, 2, 1.4f }
+      850, 120, 5500, 0.5f, 5.0f, 2, 1.6f, 50, 4800, 3.0f, 4.0f, 2, 1.4f },
+    // the Dark Side's STACK: STACK's own circuit and cabinet, a slightly higher coupling cut ahead of the gain stages and a hotter third stage
+    { 70, 1800, 4,  3.0f, 2, 1.5f, 650, .6f,  -4, 110, 800, 3200, 2.3f, 3, .5f, 1.0f, 1.2f, 1.265f,   82, 1.15f, 118, 4.5f, 420, -3, 2700, 3.0f, 4700,
+      900, 130, 7500, 0.5f, 5.0f, 2, 2.0f, 40, 5500, 7.5f, 3.0f, 3, 1.5f }
 };
 
 // Touch and headroom of each circuit. These make the amps follow the pick: a high-headroom feel where light playing already
@@ -471,7 +621,8 @@ static const Touch kTouch[kNumVox] = {
     { 3.0f, 280, 0.05f, 0.35f, 0.080f, 1.15f, 2.5f, 0.75f, 0.40f, -7.0f, 0.4f },   // STACK
     { 2.0f, 260, 0.03f, 0.30f, 0.050f, 1.10f, 3.0f, 0.80f, 0.40f, -7.0f, 0.3f },   // RAZOR
     { 2.5f, 260, 0.04f, 0.30f, 0.090f, 1.15f, 2.5f, 0.80f, 0.40f, -7.0f, 0.3f },   // IRON
-    { 3.0f, 280, 0.06f, 0.35f, 0.100f, 1.20f, 2.0f, 0.80f, 0.35f, -5.0f, 0.6f }    // VELVET
+    { 3.0f, 280, 0.06f, 0.35f, 0.100f, 1.20f, 2.0f, 0.80f, 0.35f, -5.0f, 0.6f },   // VELVET
+    { 2.5f, 270, 0.04f, 0.32f, 0.070f, 1.12f, 2.5f, 0.80f, 0.40f, -7.0f, 0.35f }   // DARK STACK
 };
 
 // One gain stage with grid conduction and the triode curve. x is the stage input, bias the follower state.
@@ -767,16 +918,17 @@ private:
         return fromDb (lerp (gainTable (crunchDb, gain), gainTable (leadDb, gain), lead));
     }
     // Controls and level tables of the Dark Side amps (RAZOR, IRON, VELVET), in circuit order. compDb: level taken back over
-    // GAIN 0 to 10 in steps of 2, fitted so the three sit at the loudness of STACK; sw1Db: correction while the first switch is on.
+    // GAIN 0 to 10 in steps of 2, fitted so the four sit at the loudness of STACK; sw1Db: correction while the first switch is on.
     struct HiGainCtl { int gain, bass, mid, treb, pres, master, sw1, sw2; float gainK; float compDb[6]; float sw1Db; };
    #ifdef KAHOL_CALIBRATE
-    static inline HiGainCtl kHiGain[3] = {   // dev/render/calib_darkside.cpp rewrites these while it fits them
+    static inline HiGainCtl kHiGain[4] = {   // dev/render/calib_darkside.cpp rewrites these while it fits them
    #else
-    static constexpr HiGainCtl kHiGain[3] = {
+    static constexpr HiGainCtl kHiGain[4] = {
    #endif
         { razorGain,  razorBass,  razorMid,  razorTreble,  razorPres,  razorMaster,  razorTight, razorBright, 1.40f, { -5.12f, -8.18f, -10.12f, -11.24f, -11.84f, -12.14f },  0.01f },
         { ironGain,   ironBass,   ironMid,   ironTreble,   ironPres,   ironMaster,   ironScoop,  ironDeep,    1.50f, { -6.28f, -8.46f, -9.68f, -10.30f, -10.59f, -10.73f },  1.11f },
-        { velvetGain, velvetBass, velvetMid, velvetTreble, velvetPres, velvetMaster, velvetLong, velvetWarm,  1.30f, { -1.31f, -4.18f, -6.20f, -7.54f, -8.36f, -8.83f }, -2.00f }
+        { velvetGain, velvetBass, velvetMid, velvetTreble, velvetPres, velvetMaster, velvetLong, velvetWarm,  1.30f, { -1.31f, -4.18f, -6.20f, -7.54f, -8.36f, -8.83f }, -2.00f },
+        { hstackGain, hstackBass, hstackMid, hstackTreble, hstackPres, hstackMaster, hstackTight, hstackBright, 1.45f, { -6.62f, -8.84f, -10.13f, -10.79f, -11.09f, -11.21f },  0.02f }
     };
     // Level given back after the touch and headroom changes (kTouch), over GAIN 0 to 10 in steps of 2, so every amp and every saved
     // sound plays at the loudness it had before. Measured with the plucked riff at -8 dBFS peak (dev/render/dynamics.cpp has the riff).
@@ -787,7 +939,8 @@ private:
         {  1.00f,  0.87f,  0.62f,  0.25f, -0.14f, -0.49f },   // STACK
         {  0.87f,  0.45f,  0.08f, -0.18f, -0.35f, -0.45f },   // RAZOR
         {  0.43f, -0.08f, -0.45f, -0.68f, -0.79f, -0.85f },   // IRON
-        {  0.03f, -0.38f, -0.78f, -1.09f, -1.30f, -1.45f }    // VELVET
+        {  0.03f, -0.38f, -0.78f, -1.09f, -1.30f, -1.45f },   // VELVET
+        {  0.46f,  0.01f, -0.35f, -0.58f, -0.71f, -0.77f }    // DARK STACK
     };
     static constexpr float kTouchStackLeadDb[6] = { -0.57f, -0.91f, -1.06f, -0.96f, -0.74f, -0.49f };   // added while STACK is in LEAD
     static float edgeComp (float gain) noexcept
@@ -841,7 +994,7 @@ private:
     {
         float ampT[kNumVox], cabT = tgt.cabBypass ? 0.0f : 1.0f;
         for (int a = 0; a < kNumVox; ++a)
-            ampT[a] = tgt.amp == Trio ? (a < 3 ? 1.0f : 0.0f) : tgt.amp == Blend ? (a >= 3 ? 1.0f : 0.0f) : (voxOf (tgt.amp) == a ? 1.0f : 0.0f);
+            ampT[a] = tgt.amp == Trio ? (a < 3 ? 1.0f : 0.0f) : tgt.amp == Blend ? (a >= 4 ? 1.0f : 0.0f) : (voxOf (tgt.amp) == a ? 1.0f : 0.0f);
         bool moving = smooth (cfF, cbF, alphaF, snapF);
         for (int a = 0; a < kNumVox; ++a)
         {
@@ -925,7 +1078,8 @@ private:
         {
             AmpState& s = amp[a]; const Voicing& V = kVox[a];
             const float trio = a == Glass ? p[trioGlass] : (a == Head ? p[trioHead] : p[trioEdge]);
-            const float blend = a == 3 ? p[blendStack] : (a == 4 ? p[blendRazor] : (a == 5 ? p[blendIron] : p[blendVelvet]));
+            // BLEND plays the Dark Side's four: its STACK (circuit 7), RAZOR, IRON and VELVET
+            const float blend = a == 7 ? p[blendStack] : (a == 4 ? p[blendRazor] : (a == 5 ? p[blendIron] : p[blendVelvet]));
             s.level = a < 3 ? ampSel[a] * lerp (1.0f, trio * 0.58f, trioMix) : ampSel[a] * lerp (1.0f, blend * 0.58f, blendMix);
             if (s.level <= 1.0e-6f && ! first) continue;
 
@@ -984,6 +1138,13 @@ private:
                     scoopDb = lerp (-1.5f, V.scoopDb, s1);
                     brightDb = 2.5f * (1.0f - 0.6f * v);
                     deepDb = s2 * 6.0f;
+                }
+                else if (a == voxOf (HiStack))
+                {
+                    // as on STACK: TIGHT is the coupling cut ahead of the gain, a bright cap that fades with gain, the deep resonance. BRIGHT adds more top.
+                    hpF = lerp (V.hp, kStackTightHp, s1);
+                    brightDb = kStackBright * (1.0f - 0.8f * v) + s2 * 3.0f * (1.0f - 0.6f * v);
+                    deepDb = kStackDeep;
                 }
                 else
                 {
@@ -1207,7 +1368,24 @@ inline const std::vector<Preset>& presets()
         { "Velvet Crunch", Velvet, { { velvetGain, .3f }, { velvetMid, .58f }, { velvetTreble, .55f }, { roomMix, .15f }, { roomDecay, .25f } }, { { springOn, false }, { roomOn, true } } },
         { "Dark Blend", Blend, { { razorGain, .6f }, { ironGain, .6f }, { velvetGain, .55f }, { roomMix, .12f }, { roomDecay, .2f } }, { { springOn, false }, { roomOn, true } } },
         { "Shimmer Lead", Velvet, { { velvetGain, .62f }, { velvetMid, .62f }, { echoTime, .6f }, { echoFb, .35f }, { echoMix, .2f }, { roomMix, .32f }, { roomDecay, .65f } },
-                                  { { velvetLong, true }, { springOn, false }, { echoOn, true }, { echoPing, true }, { roomOn, true }, { roomHall, true }, { roomShimmer, true } } }
+                                  { { velvetLong, true }, { springOn, false }, { echoOn, true }, { echoPing, true }, { roomOn, true }, { roomHall, true }, { roomShimmer, true } } },
+        // Dark Side bank B
+        { "Hot Stack Rhythm", HiStack, { { hstackGain, .6f }, { hstackBass, .55f }, { hstackMid, .52f }, { hstackTreble, .56f }, { hstackPres, .55f }, { roomMix, .1f }, { roomDecay, .15f } },
+                                       { { springOn, false }, { roomOn, true } } },
+        { "Hot Stack Lead", HiStack, { { hstackGain, .72f }, { hstackMid, .66f }, { hstackTreble, .5f }, { hstackPres, .45f }, { cabPos, .45f }, { echoTime, .55f }, { echoFb, .3f }, { echoMix, .18f }, { roomMix, .18f }, { roomDecay, .35f } },
+                                     { { hstackTight, false }, { springOn, false }, { echoOn, true }, { roomOn, true } } },
+        { "Razor Tight", Razor, { { razorGain, .55f }, { razorBass, .5f }, { razorMid, .5f }, { razorTreble, .55f }, { roomMix, .1f }, { roomDecay, .12f } },
+                                { { razorTight, true }, { springOn, false }, { roomOn, true } } },
+        { "Iron Lead", Iron, { { ironGain, .7f }, { ironMid, .6f }, { ironTreble, .55f }, { echoTime, .56f }, { echoFb, .3f }, { echoMix, .18f }, { roomMix, .18f }, { roomDecay, .35f } },
+                             { { springOn, false }, { echoOn, true }, { roomOn, true } } },
+        { "Iron Doom", Iron, { { ironGain, .9f }, { ironBass, .65f }, { ironMid, .35f }, { ironTreble, .48f }, { roomMix, .15f }, { roomDecay, .4f } },
+                             { { ironDeep, true }, { ironScoop, true }, { springOn, false }, { roomOn, true } } },
+        { "Velvet Edge", Velvet, { { velvetGain, .18f }, { velvetMid, .55f }, { velvetTreble, .58f }, { roomMix, .16f }, { roomDecay, .25f } }, { { springOn, false }, { roomOn, true } } },
+        { "Velvet Warm Lead", Velvet, { { velvetGain, .7f }, { velvetMid, .62f }, { velvetTreble, .48f }, { echoTime, .6f }, { echoFb, .32f }, { echoMix, .18f }, { roomMix, .22f }, { roomDecay, .45f } },
+                                      { { velvetWarm, true }, { velvetLong, true }, { springOn, false }, { echoOn, true }, { roomOn, true } } },
+        { "Blend Lead", Blend, { { razorGain, .65f }, { ironGain, .55f }, { velvetGain, .65f }, { echoTime, .56f }, { echoFb, .3f }, { echoMix, .16f }, { roomMix, .18f }, { roomDecay, .35f } },
+                               { { springOn, false }, { echoOn, true }, { roomOn, true } } },
+        { "Blend Wall", Blend, { { hstackGain, .7f }, { razorGain, .72f }, { ironGain, .75f }, { velvetGain, .6f }, { roomMix, .1f }, { roomDecay, .15f } }, { { springOn, false }, { roomOn, true } } }
     };
     return list;
 }

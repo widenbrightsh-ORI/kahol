@@ -842,7 +842,8 @@ const std::vector<GuideSection>& guideSections()
             { "RAZOR", "120 W head, 4x12 closed back. Modern, tight high gain for fast, palm-muted riffs. TIGHT cuts the lows ahead of the gain stages, BRIGHT opens the top at lower gain. Key R." },
             { "IRON", "150 W head, 4x12 closed back. Heavy, saturated and deep. SCOOP is the deep mid cut of the classic heavy sound; FLAT keeps the mids for a thicker rhythm. DEEP adds weight to the low end. Key I." },
             { "VELVET", "50 W, 2x12 closed back. A singing lead amp: mid-forward, smooth on top, and the notes bloom and hold. LONG adds sustain, WARM rounds off the top. Key V." },
-            { "BLEND", "STACK, RAZOR, IRON and VELVET at once, each with the settings from its own tab, balanced like faders on a mixer. Key B." } } },
+            { "DARK STACK", "STACK made for the Dark Side: a copy with its own settings, a hotter preamp and the third stage always in. TIGHT cuts the lows ahead of the gain, BRIGHT opens the top. Key S." },
+            { "BLEND", "DARK STACK, RAZOR, IRON and VELVET at once, each with the settings from its own tab, balanced like faders on a mixer. Key B." } } },
         { "Pedals, before the amp", 1, {
             { "LIFT", "Clean boost of up to 20 dB that pushes the amp harder. GRIT adds a little hair of its own." },
             { "SWEEP", "Envelope filter: an auto-wah that opens with every pick stroke. SENS sets how easily, PEAK how sharp, and the switches choose direction, speed and range." },
@@ -859,7 +860,7 @@ const std::vector<GuideSection>& guideSections()
             { "CHORUS", "Stereo chorus: two copies of the sound, slightly delayed and gently detuned, one to each side. RATE is the speed of the sweep, DEPTH how far it detunes." },
             { "SPRING", "Spring reverb in the style of the sixties combos." },
             { "ECHO", "Clean delay. PING bounces the repeats between left and right." },
-            { "ROOM", "Studio reverb, PLATE or HALL. SHIM (shimmer) feeds the tail back through an octave up, so it rises into a bright, ringing pad. DECAY sets how long it keeps climbing." } } },
+            { "ROOM", "Studio reverb, PLATE or HALL. SHIM (shimmer) lays a clean octave-up reverb over the room, and each pass rises another octave into a bright, ringing pad. DECAY sets how long it rings." } } },
         { "Sounds, board and banks", 0, {
             { "Sounds", "The list holds the built-in sounds and your own. Save stores everything except INPUT and OUTPUT under a name." },
             { "Board", "Eight buttons for the sounds you switch between. Click one to load it. To put the current sound on a button, press Store and then the button, or hold the button down." },
@@ -1179,13 +1180,14 @@ struct AmpDef
     std::vector<int> knobs, switches;
 };
 
-constexpr int numAmpTabs = 9;
+constexpr int numAmpTabs = 10;
 const AmpDef ampDefs[numAmpTabs] = {
     { Glass,  AmpDef::normal,   "GLASS",    "40 W / 1x15",        "1x15 OPEN",      0xff1f6ccf, 0xff0a3a8c, 0x29aad7ff, { glassVol, glassBass, glassTreble }, { glassBright } },
     { Head,   AmpDef::normal,   "HEADROOM", "100 W / 2x12",       "2x12 CLOSED",    0xff353a94, 0xff14184a, 0x2eb0a8ff, { headGain, headBass, headMid, headTreble, headMaster }, { headBright, headDeep, headBoost } },
     { Edge,   AmpDef::normal,   "EDGE",     "50 W / 2x12",        "2x12 OPEN",      0xffad4f19, 0xff6f280a, 0x24ffc678, { edgeGain, edgeBass, edgeMid, edgeTreble, edgePres, edgeMaster }, { edgeBright, edgeThick } },
-    { Stack,  AmpDef::both,     "STACK",    "100 W / 4x12",       "4x12 CLOSED",    0xffa81d35, 0xff4f0916, 0x24ffb4a8, { stackGain, stackBass, stackMid, stackTreble, stackPres, stackMaster }, { stackLead, stackTight } },
+    { Stack,  AmpDef::normal,   "STACK",    "100 W / 4x12",       "4x12 CLOSED",    0xffa81d35, 0xff4f0916, 0x24ffb4a8, { stackGain, stackBass, stackMid, stackTreble, stackPres, stackMaster }, { stackLead, stackTight } },
     { Trio,   AmpDef::normal,   "TRIO",     "3 AMPS IN PARALLEL", "3 MATCHED CABS", 0xff16676d, 0xff09383e, 0x2496eee0, { trioGlass, trioHead, trioEdge }, {} },
+    { HiStack, AmpDef::darkSide, "DARK STACK", "100 W / 4x12",     "4x12 CLOSED",    0xffa81d35, 0xff4f0916, 0x24ffb4a8, { hstackGain, hstackBass, hstackMid, hstackTreble, hstackPres, hstackMaster }, { hstackTight, hstackBright } },
     { Razor,  AmpDef::darkSide, "RAZOR",    "120 W / 4x12",       "4x12 CLOSED",    0xff56606b, 0xff1d2228, 0x26ffb070, { razorGain, razorBass, razorMid, razorTreble, razorPres, razorMaster }, { razorTight, razorBright } },
     { Iron,   AmpDef::darkSide, "IRON",     "150 W / 4x12",       "4x12 DEEP",      0xff4a3b33, 0xff17110e, 0x26ff8a4a, { ironGain, ironBass, ironMid, ironTreble, ironPres, ironMaster }, { ironScoop, ironDeep } },
     { Velvet, AmpDef::darkSide, "VELVET",   "50 W / 2x12",        "2x12 CLOSED",    0xff6a3a5e, 0xff2a1226, 0x26ffb8d8, { velvetGain, velvetBass, velvetMid, velvetTreble, velvetPres, velvetMaster }, { velvetLong, velvetWarm } },
@@ -1569,10 +1571,10 @@ public:
         // amps by their first letter. The second character of each pair is the same key with the keyboard set to Hebrew.
         static const struct { juce::juce_wchar latin, hebrew; int amp; } ampKeys[] = {
             { 'g', 0x05e2, Glass }, { 'h', 0x05d9, Head }, { 'e', 0x05e7, Edge }, { 's', 0x05d3, Stack }, { 't', 0x05d0, Trio },
-            { 'r', 0x05e8, Razor }, { 'i', 0x05df, Iron }, { 'v', 0x05d4, Velvet }, { 'b', 0x05e0, Blend } };
+            { 'r', 0x05e8, Razor }, { 'i', 0x05df, Iron }, { 'v', 0x05d4, Velvet }, { 'b', 0x05e0, Blend }, { 's', 0x05d3, HiStack } };
         const auto lower = juce::CharacterFunctions::toLowerCase (c);
         for (const auto& k : ampKeys)
-            if (lower == k.latin || c == k.hebrew)
+            if ((lower == k.latin || c == k.hebrew) && isDarkSideOnly (k.amp) == (processor.getSoundSet() == 1))   // only the look's own amps
             {
                 processor.setAmp (k.amp);
                 return true;
@@ -1679,8 +1681,9 @@ public:
     {
         if (e.y < grid::headerHeight && e.x < 180)
         {
-            processor.uiTheme.store (processor.uiTheme.load() == 3 ? 0 : 3);
+            processor.toggleDarkSide();
             applyTheme();
+            sync();
         }
     }
 
@@ -1821,7 +1824,7 @@ private:
         // two sections, normal and Dark Side, the look's own first. Each holds its factory sounds, then the user's sounds saved in that look.
         // A factory sound on STACK sits in the normal section unless it was made for the Dark Side board.
         const int own = processor.getSoundSet();
-        userNames.clear();
+        userNames.clear(); userSets.clear();
         for (int k = 0; k < 2; ++k)
         {
             const int set = k == 0 ? own : 1 - own;
@@ -1837,7 +1840,7 @@ private:
             if (! mine.isEmpty())
             {
                 presetBox.addSectionHeading (set == 1 ? "My Dark Side sounds" : "My sounds");
-                for (const auto& n : mine) { presetBox.addItem (n, userBase + userNames.size()); userNames.add (n); }
+                for (const auto& n : mine) { presetBox.addItem (n, userBase + userNames.size()); userNames.add (n); userSets.add (set); }
             }
         }
         shownName = juce::String ("\n");   // forces the next sync to show the current sound again
@@ -1846,8 +1849,14 @@ private:
     void choosePreset()
     {
         const int id = presetBox.getSelectedId();
-        if (id >= userBase) processor.loadUserPreset (userNames[id - userBase]);
-        else if (id >= 1 && id - 1 != processor.getPresetIndex()) processor.applyPreset (id - 1);
+        if (id < 1) return;
+        const bool user = id >= userBase;
+        const auto userName = user ? userNames[id - userBase] : juce::String();
+        // a sound from the other side's section takes you to that side first, so the amps always match the look
+        const int set = user ? userSets[id - userBase] : (isDarkSideOnly (kahol::presets()[(size_t) (id - 1)].amp) ? 1 : 0);
+        if (set != processor.getSoundSet()) { processor.toggleDarkSide(); applyTheme(); }
+        if (user) processor.loadUserPreset (userName);
+        else if (id - 1 != processor.getPresetIndex()) processor.applyPreset (id - 1);
         sync();
     }
 
@@ -1980,7 +1989,7 @@ private:
             else if (result == 2) safe->renameGuitar();
             else if (result == 20) safe->exportSounds();
             else if (result == 21) safe->importSounds();
-            else if (result >= 10 && result <= 13) { safe->processor.uiTheme.store (result - 10); safe->applyTheme(); }
+            else if (result >= 10 && result <= 13) { safe->processor.setLook (result - 10); safe->applyTheme(); safe->sync(); }
         });
     }
 
@@ -2063,7 +2072,7 @@ private:
         repaint();
     }
 
-    // The amp list follows the look: Dark Side shows STACK and the three high-gain amps, the other looks the original five.
+    // The amp list follows the look: Dark Side shows its own five (DARK STACK, RAZOR, IRON, VELVET, BLEND), the other looks the original five.
     // An amp from the other list that a loaded sound brings along gets a tab at the end, so the amp in use always has one.
     void layoutTabs()
     {
@@ -2127,6 +2136,7 @@ private:
     juce::Label irLabel;
     juce::String irName, shownName;
     juce::StringArray userNames;
+    juce::Array<int> userSets;   // the side each of userNames belongs to
     std::unique_ptr<juce::FileChooser> chooser;
     juce::ParameterAttachment ampAttachment;
     static constexpr int matchListen = 24 * 5, matchHold = 24 * 3;   // sync runs 24 times a second
