@@ -1328,9 +1328,12 @@ inline const std::vector<Preset>& presets()
 inline Params applyPreset (const Preset& pr, const Params& current)
 {
     Params p;
-    p.f[inGain] = current.f[inGain]; p.f[inGate] = current.f[inGate]; p.f[outMaster] = current.f[outMaster];
+    p.f[inGain] = current.f[inGain]; p.f[outMaster] = current.f[outMaster];
     p.cabBypass = current.cabBypass;
     p.amp = pr.amp;
+    // GATE belongs to the sound: off for the clean amps, a little for EDGE, more for STACK and the most on the Dark Side.
+    // A preset that lists in.gate itself overrides this below.
+    p.f[inGate] = isDarkSideAmp (pr.amp) ? 0.3f : pr.amp == Stack ? 0.2f : pr.amp == Edge ? 0.1f : 0.0f;
     for (auto& o : pr.f) p.f[o.id] = o.v;
     for (auto& o : pr.b) p.b[o.id] = o.v;
     return p;

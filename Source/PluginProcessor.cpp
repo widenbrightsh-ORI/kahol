@@ -296,23 +296,22 @@ void KaholProcessor::timerCallback()
 
 //==============================================================================
 // Sounds
-void KaholProcessor::applySound (const kahol::Params& target, bool keepGate)
+void KaholProcessor::applySound (const kahol::Params& target)
 {
-    // INPUT and OUTPUT belong to the guitar and the room, not to a sound. A factory preset leaves the GATE alone as well.
+    // INPUT and OUTPUT belong to the guitar and the room, not to a sound. Everything else, GATE included, belongs to the sound.
     const auto current = readParams();
     auto p = target;
     p.f[kahol::inGain] = current.f[kahol::inGain];
     p.f[kahol::outMaster] = current.f[kahol::outMaster];
-    if (keepGate) p.f[kahol::inGate] = current.f[kahol::inGate];
 
     for (int i = 0; i < kahol::NF; ++i) setParam (paramId (kahol::kFloats[i].key), p.f[i]);
     for (int i = 0; i < kahol::NB; ++i) setParam (paramId (kahol::kBools[i].key), p.b[i] ? 1.0f : 0.0f);
     setParam ("amp_sel", (float) p.amp);
 }
 
-void KaholProcessor::applySound (const Sound& sound, bool keepGate)
+void KaholProcessor::applySound (const Sound& sound)
 {
-    applySound (sound.p, keepGate);
+    applySound (sound.p);
     if (sound.hasIr) applyCab (sound.ir);
 }
 
@@ -369,7 +368,7 @@ void KaholProcessor::setLook (int theme)
     {
         bank.store (back.bank);
         Sound sound; sound.p = back.p; sound.ir = back.ir; sound.hasIr = back.hasIr;
-        applySound (sound, false);
+        applySound (sound);
         setCurrent (back.name, back.user, back.preset, back.slot);
     }
     else
@@ -408,7 +407,7 @@ void KaholProcessor::applyPreset (int index)
     if (index < 0 || index >= (int) list.size()) return;
 
     Sound sound; sound.p = kahol::applyPreset (list[(size_t) index], kahol::Params());   // ir empty: the amp's own cabinet
-    applySound (sound, true);
+    applySound (sound);
     setCurrent (list[(size_t) index].name, false, index, -1);
 }
 
@@ -508,7 +507,7 @@ bool KaholProcessor::loadUserPreset (const juce::String& name)
     Sound sound;
     if (xml == nullptr || ! soundFromXml (*xml, sound)) return false;
 
-    applySound (sound, false);
+    applySound (sound);
     setCurrent (file.getFileNameWithoutExtension(), true, -1, -1);
     return true;
 }
@@ -640,7 +639,7 @@ void KaholProcessor::loadSlot (int slot)
         for (int i = 0; i < (int) list.size(); ++i)
             if (sound.name == list[(size_t) i].name) factoryIndex = i;
     }
-    applySound (sound, ! sound.user);
+    applySound (sound);
     setCurrent (sound.name, sound.user && presetFile (sound.name).existsAsFile(), factoryIndex, index);
 }
 

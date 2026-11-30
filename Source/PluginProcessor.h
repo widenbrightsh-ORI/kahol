@@ -122,8 +122,8 @@ private:
     static std::unique_ptr<juce::XmlElement> soundToXml (const Sound& sound);
     static bool soundFromXml (const juce::XmlElement& xml, Sound& sound);
     static Sound factorySlot (int slot);
-    void applySound (const kahol::Params& target, bool keepGate);
-    void applySound (const Sound& sound, bool keepGate);       // the parameters and the cabinet
+    void applySound (const kahol::Params& target);
+    void applySound (const Sound& sound);         // the parameters and the cabinet
     void applyCab (const juce::String& ir);
     juce::String getCabIRPath() const;
     void setParam (const juce::String& id, float value);
