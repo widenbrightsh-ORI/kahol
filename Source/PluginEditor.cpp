@@ -1189,7 +1189,7 @@ const AmpDef ampDefs[numAmpTabs] = {
     { Edge,   AmpDef::normal,   "EDGE",     "50 W / 2x12",        "2x12 OPEN",      0xffad4f19, 0xff6f280a, 0x24ffc678, { edgeGain, edgeBass, edgeMid, edgeTreble, edgePres, edgeMaster }, { edgeBright, edgeThick } },
     { Stack,  AmpDef::normal,   "STACK",    "100 W / 4x12",       "4x12 CLOSED",    0xffa81d35, 0xff4f0916, 0x24ffb4a8, { stackGain, stackBass, stackMid, stackTreble, stackPres, stackMaster }, { stackLead, stackTight } },
     { Trio,   AmpDef::normal,   "TRIO",     "3 AMPS IN PARALLEL", "3 MATCHED CABS", 0xff16676d, 0xff09383e, 0x2496eee0, { trioGlass, trioHead, trioEdge }, {} },
-    { HiStack, AmpDef::darkSide, "DARK STACK", "100 W / 4x12",     "4x12 CLOSED",    0xffa81d35, 0xff4f0916, 0x24ffb4a8, { hstackGain, hstackBass, hstackMid, hstackTreble, hstackPres, hstackMaster }, { hstackTight, hstackBright } },
+    { HiStack, AmpDef::darkSide, "DARK STACK", "100 W / 4x12",     "4x12 CLOSED",    0xff6b0f22, 0xff2a040c, 0x24ff9aa8, { hstackGain, hstackBass, hstackMid, hstackTreble, hstackPres, hstackMaster }, { hstackTight, hstackBright } },
     { Razor,  AmpDef::darkSide, "RAZOR",    "120 W / 4x12",       "4x12 CLOSED",    0xff56606b, 0xff1d2228, 0x26ffb070, { razorGain, razorBass, razorMid, razorTreble, razorPres, razorMaster }, { razorTight, razorBright } },
     { Iron,   AmpDef::darkSide, "IRON",     "150 W / 4x12",       "4x12 DEEP",      0xff4a3b33, 0xff17110e, 0x26ff8a4a, { ironGain, ironBass, ironMid, ironTreble, ironPres, ironMaster }, { ironScoop, ironDeep } },
     { Velvet, AmpDef::darkSide, "VELVET",   "50 W / 2x12",        "2x12 CLOSED",    0xff6a3a5e, 0xff2a1226, 0x26ffb8d8, { velvetGain, velvetBass, velvetMid, velvetTreble, velvetPres, velvetMaster }, { velvetLong, velvetWarm } },
