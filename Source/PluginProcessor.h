@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_dsp/juce_dsp.h>
 
 #include <array>
@@ -110,6 +111,7 @@ public:
 
     // Rebuilds the ROOM impulse response when its decay or type has changed. Safe to call from any thread.
     void refreshRoomIR (bool force);
+    bool setCabIR (std::unique_ptr<juce::AudioFormatReader> reader);
 
     juce::AudioProcessorValueTreeState apvts;
     std::atomic<float> inMeter { 0.0f }, outMeter { 0.0f };

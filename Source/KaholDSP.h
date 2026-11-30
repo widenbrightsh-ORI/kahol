@@ -529,6 +529,36 @@ inline std::vector<float> roomIR (double sr, float decay, bool hall, uint32_t se
     return out;
 }
 
+// A cabinet impulse response from a file, made ready to replace the built-in cabinet: leading silence cut (anything quieter than
+// 60 dB below the peak), the length capped at one second, and the level set so the IR plays as loud as the built-in cabinet.
+// Level: the average power gain over 150 Hz to 4.5 kHz, on a log frequency scale, is brought to 0 dB, which is where the built-in
+// cabinets sit (-0.4 to +0.8 dB). The usual peak or energy normalisation leaves a typical cabinet IR 10 dB or more below the
+// built-in cabinet and makes the level depend on how much low end the IR has. The web page runs the same code (prepareCabIR).
+inline std::vector<float> prepareCabIR (const float* ir, int n, double sr)
+{
+    float peak = 0.0f;
+    for (int i = 0; i < n; ++i) peak = std::max (peak, std::fabs (ir[i]));
+    if (n <= 0 || peak <= 1.0e-9f) return { 1.0f };
+    int start = 0;
+    while (start < n && std::fabs (ir[start]) < peak * 1.0e-3f) ++start;
+    const int len = std::min (n - start, (int) sr);
+    std::vector<float> out (ir + start, ir + start + len);
+
+    const int bands = 64;
+    double power = 0.0;
+    for (int k = 0; k < bands; ++k)
+    {
+        const double f = 150.0 * std::pow (4500.0 / 150.0, (k + 0.5) / bands), w = 2.0 * kPi * f / sr;
+        double re = 0.0, im = 0.0;
+        for (int i = 0; i < len; ++i) { re += out[(size_t) i] * std::cos (w * i); im -= out[(size_t) i] * std::sin (w * i); }
+        power += re * re + im * im;
+    }
+    power /= bands;
+    const float g = power > 1.0e-12 ? (float) (1.0 / std::sqrt (power)) : 1.0f;
+    for (auto& v : out) v *= g;
+    return out;
+}
+
 // In-place radix-2 FFT on interleaved re/im (size a power of two).
 inline void fftInPlace (std::vector<float>& re, std::vector<float>& im, bool inverse) noexcept
 {
