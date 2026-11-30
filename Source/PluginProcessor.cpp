@@ -792,8 +792,27 @@ void KaholProcessor::loadCabIR (const juce::File& file)
         const juce::ScopedLock lock (irLock);
         cabIrPath = file.getFullPathName();
     }
-    cabConv.loadImpulseResponse (file, juce::dsp::Convolution::Stereo::no, juce::dsp::Convolution::Trim::yes, 0, juce::dsp::Convolution::Normalise::yes);
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    if (! setCabIR (std::unique_ptr<juce::AudioFormatReader> (formats.createReaderFor (file))))
+        clearCabIR();
+}
+
+// Reads the first channel of an IR, prepares it like the web page does (kahol::prepareCabIR) and hands it to the convolution,
+// which resamples it to the session rate. Its own trimming and normalisation stay off: they left IRs about 11 dB too quiet.
+bool KaholProcessor::setCabIR (std::unique_ptr<juce::AudioFormatReader> reader)
+{
+    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0.0) return false;
+    const double rate = reader->sampleRate;
+    const int n = (int) std::min (reader->lengthInSamples, (juce::int64) (rate * 4.0));
+    juce::AudioBuffer<float> raw ((int) reader->numChannels, n);
+    reader->read (&raw, 0, n, 0, true, true);
+    const auto ir = kahol::prepareCabIR (raw.getReadPointer (0), n, rate);
+    juce::AudioBuffer<float> buf (1, (int) ir.size());
+    buf.copyFrom (0, 0, ir.data(), (int) ir.size());
+    cabConv.loadImpulseResponse (std::move (buf), rate, juce::dsp::Convolution::Stereo::no, juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::no);
     cabIrActive.store (true);
+    return true;
 }
 
 juce::StringArray KaholProcessor::builtInIrNames()
@@ -820,8 +839,8 @@ void KaholProcessor::loadBuiltInIR (const juce::String& name)
                 const juce::ScopedLock lock (irLock);
                 cabIrPath = "builtin:" + name;
             }
-            cabConv.loadImpulseResponse (data, (size_t) size, juce::dsp::Convolution::Stereo::no, juce::dsp::Convolution::Trim::yes, 0, juce::dsp::Convolution::Normalise::yes);
-            cabIrActive.store (true);
+            juce::WavAudioFormat wav;
+            setCabIR (std::unique_ptr<juce::AudioFormatReader> (wav.createReaderFor (new juce::MemoryInputStream (data, (size_t) size, false), true)));
         }
         return;
     }
