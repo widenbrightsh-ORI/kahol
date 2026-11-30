@@ -76,7 +76,7 @@ public:
     //============================================================================== guitars
     // Each guitar keeps its own INPUT, so the amps break up at the same picking strength whichever one is plugged in.
     // Loading a sound never touches it.
-    static constexpr float matchTargetDb = -8.0f;           // where the hardest strum should peak after INPUT
+    static constexpr float matchTargetDb = -2.0f;           // where the hardest strum should peak after INPUT (just under the red on the meter)
 
     int getGuitar() const                                   { return guitar.load(); }
     void setGuitar (int index);
