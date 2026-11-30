@@ -4,6 +4,9 @@
 
 namespace
 {
+// the shimmer layer's level against the room it sits on
+constexpr float kShimLevel = 1.0f;
+
 juce::String prettyName (const char* key)
 {
     static const std::pair<const char*, const char*> groups[] = {
@@ -121,13 +124,8 @@ void KaholProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     roomConv.prepare ({ sampleRate, (juce::uint32) maxBlock, 2 });
     cabConv.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
     roomConv.reset(); cabConv.reset();
-    for (int c = 0; c < 2; ++c)
-    {
-        shimUp[c].prepare (sampleRate);
-        shimHP[c].set (kahol::Biquad::HP, sampleRate, 180.0, -3.0);
-        shimLP[c].set (kahol::Biquad::LP, sampleRate, 6000.0, -3.0);
-        shimQueue[c].assign ((size_t) maxBlock, 0.0f);
-    }
+    shimmer.prepare (sampleRate);
+    shimBuf.setSize (2, maxBlock, false, true, true);
     resetShimmer();
     roomActive = false;
 
@@ -207,34 +205,27 @@ void KaholProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
                 wl[i] = preL.read (pre); preL.write (L[i]);
                 wr[i] = preR.read (pre); preR.write (R[i]);
             }
-            // SHIMMER: the reverb's own tail, an octave up, goes back into the reverb, so each pass rises another octave.
-            // The loop runs one block late (a fixed queue of maxBlock samples), which only adds a few ms of pre-delay to each pass.
+            // SHIMMER: a clean octave-up reverb of its own (kahol::Shimmer), fed by the same pre-delayed signal and laid over the room.
+            // It keeps running for its tail when switched off, and is cleared once that has faded.
             const float shim = p.b[kahol::roomShimmer] ? 1.0f : 0.0f;
             shimMix += (shim - shimMix) * juce::jmin (1.0f, (float) n / (0.05f * (float) sr));
-            if (shimMix > 1.0e-3f)
-                for (int i = 0; i < n; ++i)
-                {
-                    wl[i] += shimMix * shimQueue[0][(size_t) shimRead];
-                    wr[i] += shimMix * shimQueue[1][(size_t) shimRead];
-                    if (++shimRead >= maxBlock) shimRead = 0;
-                }
+            const bool shimRun = shim > 0.0f || shimActive;
+            float* sl = shimBuf.getWritePointer (0);
+            float* sr2 = shimBuf.getWritePointer (1);
+            if (shimRun)
+            {
+                if (! shimActive) { shimmer.clear(); shimActive = true; }
+                shimmer.setDecay (p.f[kahol::roomDecay]);
+                float peak = 0.0f;
+                for (int i = 0; i < n; ++i) { shimmer.tick (shimMix * 0.5f * (wl[i] + wr[i]), sl[i], sr2[i]); peak = juce::jmax (peak, std::abs (sl[i])); }
+                if (shim == 0.0f && shimMix < 1.0e-4f && peak < 1.0e-6f) resetShimmer();
+            }
             float* wetChannels[2] = { wl, wr };
             juce::dsp::AudioBlock<float> wetBlock (wetChannels, 2, (size_t) n);
             juce::dsp::ProcessContextReplacing<float> context (wetBlock);
             roomConv.process (context);
-            if (shimMix > 1.0e-3f)
-            {
-                const float fb = kahol::lerp (0.6f, 0.9f, p.f[kahol::roomDecay]);
-                for (int i = 0; i < n; ++i)
-                {
-                    const float a = (float) shimLP[0].tick (shimHP[0].tick (shimUp[0].tick (wl[i])));
-                    const float b = (float) shimLP[1].tick (shimHP[1].tick (shimUp[1].tick (wr[i])));
-                    shimQueue[0][(size_t) shimWrite] = std::tanh (fb * b);   // crossed over, for a wider tail
-                    shimQueue[1][(size_t) shimWrite] = std::tanh (fb * a);
-                    if (++shimWrite >= maxBlock) shimWrite = 0;
-                }
-            }
-            else if (shimRead != shimWrite || shimMix > 0.0f) { resetShimmer(); shimMix = 0.0f; }
+            if (shimRun)
+                for (int i = 0; i < n; ++i) { wl[i] += kShimLevel * sl[i]; wr[i] += kShimLevel * sr2[i]; }
             for (int i = 0; i < n; ++i) { L[i] += wet * wl[i]; R[i] += wet * wr[i]; }
         }
         else

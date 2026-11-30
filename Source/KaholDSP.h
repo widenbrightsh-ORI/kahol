@@ -389,36 +389,173 @@ inline std::vector<float> roomIR (double sr, float decay, bool hall, uint32_t se
     return out;
 }
 
-// SHIMMER: an octave-up pitch shifter for the reverb's feedback loop. Two read taps sweep through a short delay at twice the
-// write speed, each faded in and out with a sine-squared window, half a cycle apart so the fades always sum to one.
-struct OctaveUp
+// In-place radix-2 FFT on interleaved re/im (size a power of two).
+inline void fftInPlace (std::vector<float>& re, std::vector<float>& im, bool inverse) noexcept
 {
+    const int n = (int) re.size();
+    for (int i = 1, j = 0; i < n; ++i)
+    {
+        int bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) { std::swap (re[(size_t) i], re[(size_t) j]); std::swap (im[(size_t) i], im[(size_t) j]); }
+    }
+    for (int len = 2; len <= n; len <<= 1)
+    {
+        const double ang = 2.0 * kPi / len * (inverse ? 1.0 : -1.0);
+        const double wr0 = std::cos (ang), wi0 = std::sin (ang);
+        for (int i = 0; i < n; i += len)
+        {
+            double wr = 1.0, wi = 0.0;
+            for (int k = 0; k < len / 2; ++k)
+            {
+                const size_t u = (size_t) (i + k), v = (size_t) (i + k + len / 2);
+                const float xr = (float) (re[v] * wr - im[v] * wi), xi = (float) (re[v] * wi + im[v] * wr);
+                re[v] = re[u] - xr; im[v] = im[u] - xi; re[u] += xr; im[u] += xi;
+                const double t = wr * wr0 - wi * wi0; wi = wr * wi0 + wi * wr0; wr = t;
+            }
+        }
+    }
+}
+
+// Octave up for the shimmer. Short-time spectrum, every bin k moves to bin 2k with its phase doubled, which keeps each
+// partial phase-continuous from frame to frame, so the octave is a steady, clean tone (no grain warble).
+// The bin in between takes the mean magnitude and the doubled phase plus pi (neighbouring bins of one partial differ by pi).
+// About 85 ms of latency (4096 at 44.1/48 kHz), which inside a reverb only acts as pre-delay. Junk is about 40 dB under the octave.
+struct OctaveShift
+{
+    int N = 4096, H = 512, fill = 0;
+    float gain = 1.0f;
+    std::vector<float> in, out, win, re, im, yr, yi;
     void prepare (double sr)
     {
-        W = std::max (64, (int) (sr * 0.05));
-        int size = 1; while (size < W + 8) size <<= 1;
-        buf.assign ((size_t) size, 0.0f); mask = size - 1; w = 0; ph = 0;
+        N = sr > 140000 ? 16384 : (sr > 70000 ? 8192 : 4096); H = N / 8;
+        in.assign ((size_t) N, 0.0f); out.assign ((size_t) N, 0.0f); win.resize ((size_t) N);
+        re.assign ((size_t) N, 0.0f); im.assign ((size_t) N, 0.0f); yr.assign ((size_t) N, 0.0f); yi.assign ((size_t) N, 0.0f);
+        for (int i = 0; i < N; ++i) win[(size_t) i] = (float) (0.5 - 0.5 * std::cos (2.0 * kPi * i / N));
+        gain = (1.0f / 3.0f) * 0.871f / (float) N;   // Hann twice at 8x overlap sums to 3; 0.871 (-1.2 dB) brings the octave to the input's level
+        fill = 0;
     }
-    void clear() { std::fill (buf.begin(), buf.end(), 0.0f); ph = 0; }
+    void clear() { std::fill (in.begin(), in.end(), 0.0f); std::fill (out.begin(), out.end(), 0.0f); fill = 0; }
     float tick (float x) noexcept
     {
-        buf[(size_t) w] = x;
-        ph += 1.0 / W; if (ph >= 1.0) ph -= 1.0;
-        float out = 0.0f;
-        for (int k = 0; k < 2; ++k)
-        {
-            double p = ph + 0.5 * k; if (p >= 1.0) p -= 1.0;
-            const double d = 1.0 + (W - 2) * (1.0 - p);
-            const double pos = (double) w - d + (double) (mask + 1);
-            const int i0 = (int) pos; const float fr = (float) (pos - i0);
-            const float a = buf[(size_t) (i0 & mask)], b = buf[(size_t) ((i0 + 1) & mask)];
-            const float s = (float) std::sin (kPi * p);
-            out += (a + fr * (b - a)) * s * s;
-        }
-        w = (w + 1) & mask;
-        return out;
+        in[(size_t) (N - H + fill)] = x;
+        const float y = out[(size_t) fill];
+        if (++fill == H) { fill = 0; frame(); }
+        return y;
     }
-    std::vector<float> buf; int W = 2400, mask = 0, w = 0; double ph = 0;
+    void frame() noexcept
+    {
+        for (int i = 0; i < N; ++i) { re[(size_t) i] = in[(size_t) i] * win[(size_t) i]; im[(size_t) i] = 0.0f; }
+        fftInPlace (re, im, false);
+        std::fill (yr.begin(), yr.end(), 0.0f); std::fill (yi.begin(), yi.end(), 0.0f);
+        const int half = N / 2;
+        for (int k = 1; 2 * k + 1 < half; ++k)
+        {
+            const float ar = re[(size_t) k], ai = im[(size_t) k];
+            const float ma = std::sqrt (ar * ar + ai * ai);
+            if (ma < 1.0e-12f) continue;
+            const float mb = std::sqrt (re[(size_t) k + 1] * re[(size_t) k + 1] + im[(size_t) k + 1] * im[(size_t) k + 1]);
+            const float ur = ar / ma, ui = ai / ma, dr = ur * ur - ui * ui, di = 2.0f * ur * ui;   // unit phasor, doubled
+            yr[(size_t) (2 * k)] = ma * dr; yi[(size_t) (2 * k)] = ma * di;
+            const float mm = 0.5f * (ma + mb);
+            yr[(size_t) (2 * k + 1)] = -mm * dr; yi[(size_t) (2 * k + 1)] = -mm * di;
+        }
+        for (int k = 1; k < half; ++k) { yr[(size_t) (N - k)] = yr[(size_t) k]; yi[(size_t) (N - k)] = -yi[(size_t) k]; }
+        fftInPlace (yr, yi, true);
+        for (int i = 0; i < N; ++i) out[(size_t) i] += yr[(size_t) i] * win[(size_t) i] * gain;
+        std::copy (out.begin() + H, out.end(), out.begin()); std::fill (out.end() - H, out.end(), 0.0f);
+        std::copy (in.begin() + H, in.end(), in.begin());
+    }
+};
+
+// The shimmer's own reverb: an 8-line feedback delay network behind four short diffusers. No early reflections, an even,
+// dense tail, and only 0.1 ms of slow modulation, because more smears the octaves (at 1 ms only a third of the tail stays on pitch).
+struct ShimmerVerb
+{
+    static constexpr int K = 8;
+    std::vector<float> line[K]; int len[K] {}, mask[K] {}, w[K] {};
+    float g[K] {}, lp[K] {}, damp = 0.3f, modPh[K] {}, modInc[K] {}, modDepth = 0.0f;
+    std::vector<float> ap[4]; int apLen[4] {}, apW[4] {};
+    double sr = 48000.0;
+    void prepare (double rate)
+    {
+        sr = rate;
+        static const float ms[K] = { 43.7f, 51.1f, 59.3f, 67.9f, 75.1f, 83.3f, 91.7f, 101.3f };
+        static const float hz[K] = { 0.11f, 0.17f, 0.13f, 0.23f, 0.19f, 0.29f, 0.07f, 0.31f };
+        modDepth = (float) (0.0001 * sr);
+        for (int k = 0; k < K; ++k)
+        {
+            len[k] = (int) (ms[k] * 0.001 * sr);
+            int size = 1; while (size < len[k] + (int) modDepth * 2 + 4) size <<= 1;
+            line[k].assign ((size_t) size, 0.0f); mask[k] = size - 1; w[k] = 0; lp[k] = 0.0f;
+            modPh[k] = 0.7f * (float) k; modInc[k] = (float) (2.0 * kPi * hz[k] / sr);
+        }
+        static const float apMs[4] = { 4.77f, 3.59f, 12.73f, 9.31f };
+        for (int i = 0; i < 4; ++i) { apLen[i] = std::max (1, (int) (apMs[i] * 0.001 * sr)); ap[i].assign ((size_t) apLen[i], 0.0f); apW[i] = 0; }
+        setDecay (4.0f, 7000.0f);
+    }
+    void setDecay (float t60, float dampHz)
+    {
+        for (int k = 0; k < K; ++k) g[k] = (float) std::pow (10.0, -3.0 * len[k] / (t60 * sr));
+        damp = (float) std::exp (-2.0 * kPi * dampHz / sr);
+    }
+    void clear()
+    {
+        for (int k = 0; k < K; ++k) { std::fill (line[k].begin(), line[k].end(), 0.0f); lp[k] = 0.0f; }
+        for (int i = 0; i < 4; ++i) std::fill (ap[i].begin(), ap[i].end(), 0.0f);
+    }
+    void tick (float x, float& outL, float& outR) noexcept
+    {
+        for (int i = 0; i < 4; ++i)
+        {
+            float& d = ap[i][(size_t) apW[i]];
+            const float y = d - 0.6f * x; d = x + 0.6f * y; x = y;
+            if (++apW[i] >= apLen[i]) apW[i] = 0;
+        }
+        float o[K], sum = 0.0f;
+        for (int k = 0; k < K; ++k)
+        {
+            modPh[k] += modInc[k]; if (modPh[k] > 2.0f * (float) kPi) modPh[k] -= 2.0f * (float) kPi;
+            const float pos = (float) w[k] - ((float) len[k] - modDepth * (1.0f + std::sin (modPh[k]))) + (float) (mask[k] + 1);
+            const int i0 = (int) pos; const float fr = pos - (float) i0;
+            const float a = line[k][(size_t) (i0 & mask[k])], b = line[k][(size_t) ((i0 + 1) & mask[k])];
+            const float v = (a + fr * (b - a)) * g[k];
+            lp[k] = v + damp * (lp[k] - v); o[k] = lp[k]; sum += o[k];
+        }
+        outL = 0.5f * (o[0] - o[2] + o[4] - o[6]); outR = 0.5f * (o[1] - o[3] + o[5] - o[7]);
+        const float hh = sum * (2.0f / K);   // Householder feedback
+        for (int k = 0; k < K; ++k)
+        {
+            line[k][(size_t) w[k]] = o[k] - hh + ((k & 1) ? -0.5f * x : 0.5f * x);
+            w[k] = (w[k] + 1) & mask[k];
+        }
+    }
+};
+
+// SHIMMER: the dry signal and the shimmer tail go through the octave shifter into their own reverb, so each pass rises
+// another octave and fades. Band-limited before the shifter (250 Hz to 5 kHz) and after it (9 kHz), so the octaves stay
+// sweet and never fizzy, and sound the same at any sample rate.
+struct Shimmer
+{
+    OctaveShift oct; ShimmerVerb verb;
+    Biquad hp, lpIn, lpOut;
+    float prev = 0, fb = 0.45f;
+    void prepare (double sr)
+    {
+        oct.prepare (sr); verb.prepare (sr);
+        hp.set (Biquad::HP, sr, 250.0, -3.0); lpIn.set (Biquad::LP, sr, 5000.0, -3.0); lpOut.set (Biquad::LP, sr, 9000.0, -3.0);
+        clear();
+    }
+    void clear() { oct.clear(); verb.clear(); hp.reset(); lpIn.reset(); lpOut.reset(); prev = 0.0f; }
+    // decay is the ROOM DECAY knob, 0 to 1
+    void setDecay (float decay) { verb.setDecay (2.5f + 7.5f * decay, 7000.0f); fb = 0.35f + 0.25f * decay; }
+    void tick (float x, float& outL, float& outR) noexcept
+    {
+        const float s = oct.tick ((float) lpIn.tick (hp.tick (x + fb * prev)));
+        verb.tick ((float) lpOut.tick (s) + 0.3f * x, outL, outR);
+        prev = std::tanh (0.5f * (outL + outR));
+    }
 };
 
 //==============================================================================
