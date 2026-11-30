@@ -113,7 +113,9 @@ private:
     void timerCallback() override;
     kahol::Params readParams() const;
 
-    struct Sound { kahol::Params p; juce::String name; bool user = false, valid = false, darkSide = false; };
+    // ir is the cabinet IR the sound plays through ("builtin:<file>", a file path, or empty for the amp's own cabinet).
+    // hasIr is false for files saved before sounds carried their cabinet: those leave the current cabinet as it is.
+    struct Sound { kahol::Params p; juce::String name, ir; bool user = false, valid = false, darkSide = false, hasIr = true; };
     struct Guitar { juce::String name; float input = kahol::kFloats[kahol::inGain].def; };
     static juce::File dataFolder();
     static juce::File presetFile (const juce::String& name);
@@ -121,12 +123,15 @@ private:
     static bool soundFromXml (const juce::XmlElement& xml, Sound& sound);
     static Sound factorySlot (int slot);
     void applySound (const kahol::Params& target, bool keepGate);
+    void applySound (const Sound& sound, bool keepGate);       // the parameters and the cabinet
+    void applyCab (const juce::String& ir);
+    juce::String getCabIRPath() const;
     void setParam (const juce::String& id, float value);
     void storeGuitar (int index, bool takeInputFromKnob);
     void setCurrent (const juce::String& name, bool user, int factoryIndex, int slot);
 
     // the sound each side was left with: 0 the normal looks, 1 Dark Side
-    struct SideMemory { kahol::Params p; juce::String name; bool user = false, valid = false; int preset = -1, slot = -1, bank = 0; };
+    struct SideMemory { kahol::Params p; juce::String name, ir; bool hasIr = true; bool user = false, valid = false; int preset = -1, slot = -1, bank = 0; };
     SideMemory side[numSets];
     int normalLook = 0;   // the look to go back to when leaving Dark Side
 
