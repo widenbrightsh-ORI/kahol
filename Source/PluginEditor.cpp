@@ -330,6 +330,13 @@ class Dial final : public juce::Slider
 public:
     explicit Dial (const Palette& p) : pal (p) {}
 
+    // A sideways swipe is for the pedal boards, not for the knob: it goes up to the parent.
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
+    {
+        if (std::abs (w.deltaX) > std::abs (w.deltaY) || e.mods.isShiftDown()) juce::Component::mouseWheelMove (e, w);
+        else juce::Slider::mouseWheelMove (e, w);
+    }
+
     void paint (juce::Graphics& g) override
     {
         const auto area = getLocalBounds().toFloat();
@@ -850,7 +857,7 @@ const std::vector<GuideSection>& guideSections()
             { "AMBER", "Transparent low to medium gain overdrive. It keeps the character of the amp and is the most touch sensitive of the drives." },
             { "DUO", "Overdrive with two voices. MID is tight with a mid hump that cuts through for solos. OPEN is fuller and closer to an amp breaking up." },
             { "SLAP", "Short slapback delay in front of the amp." },
-            { "BOARD 2", "A second board of colour pedals, the kind a modern rock lead player keeps on the floor. A dot on a board's name means a pedal there is on." },
+            { "BOARD 2", "A second board of colour pedals, the kind a modern rock lead player keeps on the floor. Both boards always play; the switch only chooses which one you see. Swipe sideways over the pedals to move between them. A dot on a board's name means a pedal there is on." },
             { "OCTA", "Octave box. SUB adds a note an octave down, UP an octave up, DRY sets your own note. A little SUB under a solo thickens it. Plays single notes best." },
             { "CRY", "Wah. POSITION is the rocker, heel dark and toe bright; give it to an expression pedal or a MIDI controller to play it with your foot. AUTO rocks it on its own at SPEED." },
             { "PHASE", "Four-stage phaser. Slow SPEED for a wide swirl on riffs, REGEN for a more vocal sweep." },
@@ -2154,6 +2161,27 @@ private:
     juce::OwnedArray<Module> preModules, preModules2, postModules;
     juce::OwnedArray<Segment> boardBtns;
     int pedalBoard = 0;
+
+    // A sideways swipe or scroll over the pedals moves between the boards: left shows BOARD 2, right BOARD 1.
+    // A mouse without a sideways wheel can do the same with Shift and the wheel.
+    float swipeSum = 0.0f;
+    bool swipeDone = false;
+    juce::uint32 swipeLast = 0;
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
+    {
+        const auto area = juce::Rectangle<int> (grid::left, grid::pedalsTitle, grid::width, grid::pedalsRow + grid::moduleHeight - grid::pedalsTitle);
+        const bool sideways = std::abs (w.deltaX) > std::abs (w.deltaY);
+        if ((! sideways && ! e.mods.isShiftDown()) || ! area.contains (e.getEventRelativeTo (this).getPosition())) return;
+        const float dx = sideways ? w.deltaX : w.deltaY;
+        const auto now = juce::Time::getMillisecondCounter();
+        if (now - swipeLast > 350) { swipeSum = 0.0f; swipeDone = false; }   // a new gesture
+        swipeLast = now;
+        if (swipeDone || w.isInertial) return;                               // one switch per gesture
+        swipeSum += dx * (w.isReversed ? -1.0f : 1.0f);
+        if (w.isSmooth && std::abs (swipeSum) < 0.2f) return;               // a wheel notch switches at once, a trackpad after a short swipe
+        swipeDone = true;
+        showPedalBoard (swipeSum < 0.0f ? 1 : 0);
+    }
 
     // The pedals sit on two boards that share the row. A board with a pedal switched on while the other is shown gets a dot.
     void showPedalBoard (int which)
