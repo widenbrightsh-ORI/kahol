@@ -71,6 +71,7 @@ KaholProcessor::KaholProcessor()
 
     sumInputs = wrapperType == wrapperType_Standalone;   // a guitar plugged into one input of an interface keeps its level
     currentName = kahol::presets().front().name;
+    loadFactoryOverrides();
     reloadBoard();
     reloadGuitars();
     lastInput = fp[kahol::inGain]->load();
@@ -215,6 +216,7 @@ void KaholProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             if (shimRun)
             {
                 if (! shimActive) { shimmer.clear(); shimActive = true; }
+                shimmer.setTone (p.f[kahol::roomShimTone]);
                 shimmer.setDecay (p.f[kahol::roomDecay]);
                 float peak = 0.0f;
                 for (int i = 0; i < n; ++i) { shimmer.tick (shimMix * 0.5f * (wl[i] + wr[i]), sl[i], sr2[i]); peak = juce::jmax (peak, std::abs (sl[i])); }
@@ -296,18 +298,40 @@ void KaholProcessor::timerCallback()
 
 //==============================================================================
 // Sounds
-void KaholProcessor::applySound (const kahol::Params& target, bool keepGate)
+void KaholProcessor::applySound (const kahol::Params& target)
 {
-    // INPUT and OUTPUT belong to the guitar and the room, not to a sound. A factory preset leaves the GATE alone as well.
+    // INPUT and OUTPUT belong to the guitar and the room, and TUNE to the song, not to a sound.
+    // Everything else, GATE and the cabinet included, belongs to the sound.
     const auto current = readParams();
     auto p = target;
     p.f[kahol::inGain] = current.f[kahol::inGain];
     p.f[kahol::outMaster] = current.f[kahol::outMaster];
-    if (keepGate) p.f[kahol::inGate] = current.f[kahol::inGate];
+    p.f[kahol::inTune] = current.f[kahol::inTune];
 
     for (int i = 0; i < kahol::NF; ++i) setParam (paramId (kahol::kFloats[i].key), p.f[i]);
     for (int i = 0; i < kahol::NB; ++i) setParam (paramId (kahol::kBools[i].key), p.b[i] ? 1.0f : 0.0f);
     setParam ("amp_sel", (float) p.amp);
+}
+
+void KaholProcessor::applySound (const Sound& sound)
+{
+    applySound (sound.p);
+    if (sound.hasIr) applyCab (sound.ir);
+}
+
+// The cabinet belongs to the sound like every knob does. A factory sound plays through the amp's own cabinet.
+void KaholProcessor::applyCab (const juce::String& ir)
+{
+    if (ir == getCabIRPath()) return;
+    if (ir.startsWith ("builtin:")) loadBuiltInIR (ir.substring (8));
+    else if (ir.isNotEmpty() && juce::File (ir).existsAsFile()) loadCabIR (juce::File (ir));
+    else clearCabIR();
+}
+
+juce::String KaholProcessor::getCabIRPath() const
+{
+    const juce::ScopedLock lock (irLock);
+    return cabIrPath;
 }
 
 void KaholProcessor::setParam (const juce::String& id, float value)
@@ -338,7 +362,7 @@ void KaholProcessor::setLook (int theme)
     if (from == to) return;
 
     auto& left = side[from];
-    left.p = readParams();
+    left.p = readParams(); left.ir = getCabIRPath(); left.hasIr = true;
     left.name = getPresetName(); left.user = isUserPreset();
     left.preset = presetIndex.load(); left.slot = activeSlot.load(); left.bank = bank.load();
     left.valid = true;
@@ -347,7 +371,8 @@ void KaholProcessor::setLook (int theme)
     if (back.valid)
     {
         bank.store (back.bank);
-        applySound (back.p, false);
+        Sound sound; sound.p = back.p; sound.ir = back.ir; sound.hasIr = back.hasIr;
+        applySound (sound);
         setCurrent (back.name, back.user, back.preset, back.slot);
     }
     else
@@ -385,7 +410,7 @@ void KaholProcessor::applyPreset (int index)
     const auto& list = kahol::presets();
     if (index < 0 || index >= (int) list.size()) return;
 
-    applySound (kahol::applyPreset (list[(size_t) index], kahol::Params()), true);
+    applySound (factorySound (index));
     setCurrent (list[(size_t) index].name, false, index, -1);
 }
 
@@ -411,6 +436,7 @@ std::unique_ptr<juce::XmlElement> KaholProcessor::soundToXml (const Sound& sound
     xml->setAttribute ("name", sound.name);
     xml->setAttribute ("amp", kahol::kAmpKeys[juce::jlimit (0, kahol::NumAmps - 1, sound.p.amp)]);
     if (sound.darkSide) xml->setAttribute ("set", "darkside");
+    if (sound.hasIr) xml->setAttribute ("cabIr", sound.ir);
     for (int i = 0; i < kahol::NF; ++i) xml->setAttribute (paramId (kahol::kFloats[i].key), (double) sound.p.f[i]);
     for (int i = 0; i < kahol::NB; ++i) xml->setAttribute (paramId (kahol::kBools[i].key), sound.p.b[i] ? 1 : 0);
     return xml;
@@ -437,6 +463,8 @@ bool KaholProcessor::soundFromXml (const juce::XmlElement& xml, Sound& sound)
         const auto id = paramId (kahol::kBools[i].key);
         if (xml.hasAttribute (id)) sound.p.b[i] = xml.getIntAttribute (id) != 0;
     }
+    sound.hasIr = xml.hasAttribute ("cabIr");
+    sound.ir = xml.getStringAttribute ("cabIr");
     sound.user = true;
     sound.valid = true;
     return true;
@@ -466,6 +494,7 @@ bool KaholProcessor::saveUserPreset (const juce::String& name)
 
     Sound sound;
     sound.p = readParams();
+    sound.ir = getCabIRPath();
     sound.name = file.getFileNameWithoutExtension();
     sound.darkSide = getSoundSet() == 1;
     if (! soundToXml (sound)->writeTo (file)) return false;
@@ -481,7 +510,7 @@ bool KaholProcessor::loadUserPreset (const juce::String& name)
     Sound sound;
     if (xml == nullptr || ! soundFromXml (*xml, sound)) return false;
 
-    applySound (sound.p, false);
+    applySound (sound);
     setCurrent (file.getFileNameWithoutExtension(), true, -1, -1);
     return true;
 }
@@ -532,7 +561,7 @@ bool KaholProcessor::deleteUserPreset (const juce::String& name)
 
 //==============================================================================
 // Board
-KaholProcessor::Sound KaholProcessor::factorySlot (int slot)
+KaholProcessor::Sound KaholProcessor::factorySlot (int slot) const
 {
     // a fresh board: bank A runs from clean to heavy, bank B holds the sounds that answer to how hard you pick.
     // The Dark Side board holds only Dark Side amps: bank A from rhythm to lead, bank B more of the same.
@@ -542,15 +571,82 @@ KaholProcessor::Sound KaholProcessor::factorySlot (int slot)
         "Razor Rhythm", "Hot Stack Rhythm", "Iron Wall", "Iron Sludge", "Velvet Crunch", "Velvet Lead", "Dark Blend", "Shimmer Lead",
         "Razor Lead", "Razor Tight", "Iron Lead", "Iron Doom", "Hot Stack Lead", "Velvet Warm Lead", "Blend Lead", "Blend Wall" };
     Sound sound;
+    const auto& list = kahol::presets();
+    for (int i = 0; i < (int) list.size(); ++i)
+        if (juce::String (list[(size_t) i].name) == order[juce::jlimit (0, numSlots * numBanks * numSets - 1, slot)])
+            sound = factorySound (i);
     sound.darkSide = slot >= numSlots * numBanks;
-    for (const auto& pr : kahol::presets())
-        if (juce::String (pr.name) == order[juce::jlimit (0, numSlots * numBanks * numSets - 1, slot)])
-        {
-            sound.p = kahol::applyPreset (pr, kahol::Params());
-            sound.name = pr.name;
-            sound.valid = true;
-        }
     return sound;
+}
+
+KaholProcessor::Sound KaholProcessor::factorySound (int index) const
+{
+    Sound sound;
+    const auto& list = kahol::presets();
+    if (index < 0 || index >= (int) list.size()) return sound;
+    sound.name = list[(size_t) index].name;
+    const auto it = factoryOverrides.find (sound.name);
+    if (it != factoryOverrides.end())
+        sound = it->second;
+    else
+        sound.p = kahol::applyPreset (list[(size_t) index], kahol::Params());   // ir empty: the amp's own cabinet
+    sound.name = list[(size_t) index].name;
+    sound.user = false;
+    sound.valid = true;
+    sound.hasIr = true;
+    sound.darkSide = kahol::isDarkSideOnly (sound.p.amp);
+    return sound;
+}
+
+void KaholProcessor::loadFactoryOverrides()
+{
+    factoryOverrides.clear();
+    const auto file = dataFolder().getChildFile ("FactoryOverrides.xml");
+    if (const auto xml = file.existsAsFile() ? juce::parseXML (file) : nullptr)
+        if (xml->hasTagName ("KAHOLFACTORY"))
+            for (auto* e : xml->getChildWithTagNameIterator ("KAHOLSOUND"))
+            {
+                Sound sound;
+                if (soundFromXml (*e, sound) && sound.name.isNotEmpty()) factoryOverrides[sound.name] = sound;
+            }
+}
+
+void KaholProcessor::writeFactoryOverrides() const
+{
+    juce::XmlElement xml ("KAHOLFACTORY");
+    xml.setAttribute ("version", 1);
+    for (const auto& [name, sound] : factoryOverrides) xml.addChildElement (soundToXml (sound).release());
+    const auto file = dataFolder().getChildFile ("FactoryOverrides.xml");
+    if (file.getParentDirectory().createDirectory().wasOk()) xml.writeTo (file);
+}
+
+juce::String KaholProcessor::overwriteFactorySound()
+{
+    const int index = presetIndex.load();
+    if (isUserPreset() || index < 0 || index >= (int) kahol::presets().size()) return {};
+    Sound sound;
+    sound.p = readParams();
+    sound.ir = getCabIRPath();
+    sound.name = kahol::presets()[(size_t) index].name;
+    sound.darkSide = kahol::isDarkSideOnly (sound.p.amp);
+    factoryOverrides[sound.name] = sound;
+    writeFactoryOverrides();
+    reloadBoard();
+    return sound.name;
+}
+
+juce::String KaholProcessor::restoreFactorySound()
+{
+    const int index = presetIndex.load();
+    if (isUserPreset() || index < 0 || index >= (int) kahol::presets().size()) return {};
+    const juce::String name (kahol::presets()[(size_t) index].name);
+    factoryOverrides.erase (name);
+    writeFactoryOverrides();
+    reloadBoard();
+    const int slot = activeSlot.load();
+    applyPreset (index);
+    activeSlot.store (slot);
+    return name;
 }
 
 void KaholProcessor::reloadBoard()
@@ -613,7 +709,7 @@ void KaholProcessor::loadSlot (int slot)
         for (int i = 0; i < (int) list.size(); ++i)
             if (sound.name == list[(size_t) i].name) factoryIndex = i;
     }
-    applySound (sound.p, ! sound.user);
+    applySound (sound);
     setCurrent (sound.name, sound.user && presetFile (sound.name).existsAsFile(), factoryIndex, index);
 }
 
@@ -624,6 +720,7 @@ void KaholProcessor::storeSlot (int slot)
 
     Sound sound;
     sound.p = readParams();
+    sound.ir = getCabIRPath();
     sound.name = getPresetName();
     if (sound.name.isEmpty()) sound.name = "Sound " + juce::String::charToString ((juce::juce_wchar) ('A' + bank.load())) + juce::String (slot + 1);
     sound.user = true;
@@ -862,7 +959,7 @@ void KaholProcessor::getStateInformation (juce::MemoryBlock& destData)
     for (int s = 0; s < numSets; ++s)
         if (side[s].valid)
         {
-            Sound sound; sound.p = side[s].p; sound.name = side[s].name; sound.darkSide = s == 1;
+            Sound sound; sound.p = side[s].p; sound.name = side[s].name; sound.darkSide = s == 1; sound.ir = side[s].ir; sound.hasIr = side[s].hasIr;
             auto* e = new juce::XmlElement ("SIDE");
             e->addChildElement (soundToXml (sound).release());
             e->setAttribute ("side", s); e->setAttribute ("user", side[s].user ? 1 : 0);
@@ -885,7 +982,7 @@ void KaholProcessor::setStateInformation (const void* data, int sizeInBytes)
             if (s >= 0 && s < numSets && body != nullptr && soundFromXml (*body, sound))
             {
                 auto& m = side[s];
-                m.p = sound.p; m.name = sound.name; m.user = e->getIntAttribute ("user") != 0;
+                m.p = sound.p; m.name = sound.name; m.ir = sound.ir; m.hasIr = sound.hasIr; m.user = e->getIntAttribute ("user") != 0;
                 m.preset = e->getIntAttribute ("presetIndex", -1); m.slot = e->getIntAttribute ("slot", -1);
                 m.bank = juce::jlimit (0, numBanks - 1, e->getIntAttribute ("bank")); m.valid = true;
             }

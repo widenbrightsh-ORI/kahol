@@ -4,6 +4,7 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include <array>
+#include <map>
 
 #include "KaholDSP.h"
 
@@ -65,6 +66,12 @@ public:
     bool exportUserPresets (const juce::File& file);         // all of the user's own sounds in one file
     int importUserPresets (const juce::File& file);          // adds the sounds in such a file, -1 when it is not one
 
+    // Ori's own factory editing (hidden, no menu): the current factory sound is overwritten with what is playing now, or put back.
+    // The new versions live in FactoryOverrides.xml in the data folder and stand in for the built-in ones everywhere.
+    // Both return the sound's name, or an empty string when the sound playing is not a factory sound.
+    juce::String overwriteFactorySound();
+    juce::String restoreFactorySound();
+
     void reloadBoard();
     int getBank() const                                     { return bank.load(); }
     void setBank (int index);                               // 0 is A, 1 is B
@@ -76,7 +83,7 @@ public:
     //============================================================================== guitars
     // Each guitar keeps its own INPUT, so the amps break up at the same picking strength whichever one is plugged in.
     // Loading a sound never touches it.
-    static constexpr float matchTargetDb = -8.0f;           // where the hardest strum should peak after INPUT
+    static constexpr float matchTargetDb = -2.0f;           // where the hardest strum should peak after INPUT (just under the red on the meter)
 
     int getGuitar() const                                   { return guitar.load(); }
     void setGuitar (int index);
@@ -113,20 +120,29 @@ private:
     void timerCallback() override;
     kahol::Params readParams() const;
 
-    struct Sound { kahol::Params p; juce::String name; bool user = false, valid = false, darkSide = false; };
+    // ir is the cabinet IR the sound plays through ("builtin:<file>", a file path, or empty for the amp's own cabinet).
+    // hasIr is false for files saved before sounds carried their cabinet: those leave the current cabinet as it is.
+    struct Sound { kahol::Params p; juce::String name, ir; bool user = false, valid = false, darkSide = false, hasIr = true; };
     struct Guitar { juce::String name; float input = kahol::kFloats[kahol::inGain].def; };
     static juce::File dataFolder();
     static juce::File presetFile (const juce::String& name);
     static std::unique_ptr<juce::XmlElement> soundToXml (const Sound& sound);
     static bool soundFromXml (const juce::XmlElement& xml, Sound& sound);
-    static Sound factorySlot (int slot);
-    void applySound (const kahol::Params& target, bool keepGate);
+    Sound factorySlot (int slot) const;
+    Sound factorySound (int index) const;                   // the built-in sound, or Ori's version of it
+    void loadFactoryOverrides();
+    void writeFactoryOverrides() const;
+    std::map<juce::String, Sound> factoryOverrides;
+    void applySound (const kahol::Params& target);
+    void applySound (const Sound& sound);         // the parameters and the cabinet
+    void applyCab (const juce::String& ir);
+    juce::String getCabIRPath() const;
     void setParam (const juce::String& id, float value);
     void storeGuitar (int index, bool takeInputFromKnob);
     void setCurrent (const juce::String& name, bool user, int factoryIndex, int slot);
 
     // the sound each side was left with: 0 the normal looks, 1 Dark Side
-    struct SideMemory { kahol::Params p; juce::String name; bool user = false, valid = false; int preset = -1, slot = -1, bank = 0; };
+    struct SideMemory { kahol::Params p; juce::String name, ir; bool hasIr = true; bool user = false, valid = false; int preset = -1, slot = -1, bank = 0; };
     SideMemory side[numSets];
     int normalLook = 0;   // the look to go back to when leaving Dark Side
 
