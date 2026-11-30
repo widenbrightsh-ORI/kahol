@@ -244,7 +244,7 @@ int main (int argc, char** argv)
         // CPU: seconds of audio per second of processing with everything switched on
         {
             proc.applyPreset (3);
-            for (auto id : { "lift_on", "sweep_on", "amber_on", "duo_on", "slap_on", "comp_on", "trem_on", "spring_on", "echo_on", "room_on" }) setParam (proc, id, 1.0f);
+            for (auto id : { "lift_on", "sweep_on", "amber_on", "duo_on", "slap_on", "octa_on", "cry_on", "phase_on", "vibe_on", "comp_on", "trem_on", "spring_on", "echo_on", "room_on" }) setParam (proc, id, 1.0f);
             std::vector<float> L, R; const auto t0 = juce::Time::getMillisecondCounterHiRes();
             render (proc, demo, 48000 * 20, 128, L, R);
             const double secs = (juce::Time::getMillisecondCounterHiRes() - t0 - 350.0) / 1000.0;

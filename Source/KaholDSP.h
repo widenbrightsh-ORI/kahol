@@ -24,7 +24,7 @@ inline float rect (float x) noexcept                     { return std::min (std:
 
 //==============================================================================
 // Parameters. One list drives the engine, the plugin parameters and the editor.
-enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs, FmtEchoMs, FmtHz, FmtRoomS, FmtGate };
+enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs, FmtEchoMs, FmtHz, FmtRoomS, FmtGate, FmtSlowHz };
 
 #define KAHOL_FLOATS(X) \
     X (inGain,      "in.gain",       "INPUT",    0.3333333f, FmtInDb)    \
@@ -98,7 +98,18 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (velvetMid,   "velvet.mid",    "MIDDLE",   0.6f,       Fmt10)      \
     X (velvetTreble,"velvet.treble", "TREBLE",   0.5f,       Fmt10)      \
     X (velvetPres,  "velvet.pres",   "PRESENCE", 0.45f,      Fmt10)      \
-    X (velvetMaster,"velvet.master", "MASTER",   0.5f,       Fmt10)
+    X (velvetMaster,"velvet.master", "MASTER",   0.5f,       Fmt10)      \
+    X (octaSub,     "octa.sub",      "SUB",      0.35f,      Fmt10)      \
+    X (octaUp,      "octa.up",       "UP",       0.0f,       Fmt10)      \
+    X (octaDry,     "octa.dry",      "DRY",      0.8f,       Fmt10)      \
+    X (cryPos,      "cry.pos",       "POSITION", 0.5f,       Fmt10)      \
+    X (cryPeak,     "cry.peak",      "PEAK",     0.5f,       Fmt10)      \
+    X (crySpeed,    "cry.speed",     "SPEED",    0.3f,       FmtHz)      \
+    X (phaseSpeed,  "phase.speed",   "SPEED",    0.3f,       FmtSlowHz)  \
+    X (phaseDepth,  "phase.depth",   "DEPTH",    0.7f,       Fmt10)      \
+    X (phaseRegen,  "phase.regen",   "REGEN",    0.35f,      Fmt10)      \
+    X (vibeSpeed,   "vibe.speed",    "SPEED",    0.35f,      FmtHz)      \
+    X (vibeInt,     "vibe.int",      "INTENSITY",0.6f,       Fmt10)
 
 #define KAHOL_BOOLS(X) \
     X (liftOn,      "lift.on",      "LIFT",     false, "OFF",    "ON")       \
@@ -133,7 +144,13 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (ironScoop,   "iron.scoop",   "MIDS",     true,  "FLAT",   "SCOOP")    \
     X (ironDeep,    "iron.deep",    "DEEP",     true,  "FLAT",   "DEEP")     \
     X (velvetLong,  "velvet.long",  "SUSTAIN",  false, "NORMAL", "LONG")     \
-    X (velvetWarm,  "velvet.warm",  "VOICE",    false, "OPEN",   "WARM")
+    X (velvetWarm,  "velvet.warm",  "VOICE",    false, "OPEN",   "WARM")     \
+    X (octaOn,      "octa.on",      "OCTA",     false, "OFF",    "ON")       \
+    X (cryOn,       "cry.on",       "CRY",      false, "OFF",    "ON")       \
+    X (cryAuto,     "cry.auto",     "MODE",     false, "MANUAL", "AUTO")     \
+    X (phaseOn,     "phase.on",     "PHASE",    false, "OFF",    "ON")       \
+    X (vibeOn,      "vibe.on",      "VIBE",     false, "OFF",    "ON")       \
+    X (vibeVib,     "vibe.vib",     "MODE",     false, "CHORUS", "VIBRATO")
 
 #define X(e, k, l, d, f) e,
 enum F : int { KAHOL_FLOATS (X) NF };
@@ -249,6 +266,117 @@ struct Delay
         return a + (b - a) * fr;
     }
     inline void write (float x) noexcept { buf[(size_t) w] = x; w = (w + 1) & mask; }
+};
+
+//==============================================================================
+// State-variable filter (topology-preserving form). Cheap to retune every sample, which a moving wah needs.
+struct Svf
+{
+    float ic1 = 0, ic2 = 0, lp = 0, bp = 0, k = 1;
+    void reset() noexcept { ic1 = ic2 = lp = bp = 0; }
+    inline void tick (float x, float fc, float q, double sr) noexcept
+    {
+        const float g = (float) std::tan (kPi * std::min ((double) fc, 0.45 * sr) / sr);
+        k = 1.0f / q;
+        const float a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
+        const float v3 = x - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
+        ic1 = 2.0f * v1 - ic1; ic2 = 2.0f * v2 - ic2;
+        bp = v1; lp = v2;
+    }
+};
+
+// First-order all-pass: the building block of phasers and the four-stage vibe.
+struct AllPass1
+{
+    float x1 = 0, y1 = 0;
+    void reset() noexcept { x1 = y1 = 0; }
+    static float coef (float fc, double sr) noexcept
+    {
+        const float t = (float) std::tan (kPi * std::min ((double) fc, 0.45 * sr) / sr);
+        return (t - 1.0f) / (t + 1.0f);
+    }
+    inline float tick (float x, float a) noexcept
+    {
+        const float y = a * x + x1 - a * y1;
+        x1 = x; y1 = std::fabs (y) < 1.0e-20f ? 0.0f : y;
+        return y1;
+    }
+};
+
+//==============================================================================
+// Octave generator for OCTA. The sub octave is a square wave that flips at each cycle of the played note, so it runs an
+// octave below and stays locked to the string. Guitar notes are rich in harmonics, which would make it flip too often,
+// so a small pitch tracker (autocorrelation on a decimated copy, run every 20 ms or so) sets a hold-off of most of a
+// period between flips. Without a clear pitch (chords) the hold-off falls away and it behaves like an analogue octave box.
+struct Octaver
+{
+    static constexpr int N = 1024, Hop = 256;
+    Biquad dcb, lp1, lp2, env, subLP, band, upHP;
+    float ring[N] {}, work[N] {};
+    int w = 0, hop = 0, dec = 1, decCount = 0, sinceFlip = 0, holdOff = 0;
+    double sr = 48000, dsr = 12000;
+    float pkPos = 0, pkNeg = 0, rel = 0.001f, sq = 1.0f, envNow = 0;
+    bool high = false;
+
+    void prepare (double sampleRate)
+    {
+        sr = sampleRate; dec = std::max (1, (int) std::lround (sr / 12000.0)); dsr = sr / dec;
+        dcb.set (Biquad::HP, sr, 45.0, -3.0); lp1.set (Biquad::LP, sr, 900.0, -3.0); lp2.set (Biquad::LP, sr, 600.0, -3.0); env.set (Biquad::LP, sr, 18.0, -6.0);
+        subLP.set (Biquad::LP, sr, 900.0, -3.0); band.set (Biquad::HP, sr, 250.0, -3.0); upHP.set (Biquad::HP, sr, 90.0, -3.0);
+        rel = 1.0f - std::exp (-1.0f / (0.03f * (float) sr));
+        reset();
+    }
+    void reset() noexcept
+    {
+        for (auto* q : { &dcb, &lp1, &lp2, &env, &subLP, &band, &upHP }) q->reset();
+        std::fill (ring, ring + N, 0.0f); w = hop = decCount = sinceFlip = holdOff = 0;
+        pkPos = pkNeg = envNow = 0; sq = 1.0f; high = false;
+    }
+
+    // Normalised autocorrelation of the last N decimated samples; returns the period in decimated samples, or 0.
+    int trackPeriod() noexcept
+    {
+        double energy = 0;
+        for (int i = 0; i < N; ++i) { work[i] = ring[(w + i) & (N - 1)]; energy += (double) work[i] * work[i]; }
+        if (energy < 1.0e-7 * N) return 0;
+        const int minLag = (int) (dsr / 1100.0), maxLag = std::min ((int) (dsr / 62.0), N / 2), W = N - maxLag;
+        float r[N / 2 + 2] {};
+        float best = 0;
+        for (int lag = minLag; lag <= maxLag; ++lag)
+        {
+            double ac = 0, m = 0;
+            for (int i = 0; i < W; ++i) { const double a = work[i], b = work[i + lag]; ac += a * b; m += a * a + b * b; }
+            r[lag] = m > 0 ? (float) (2.0 * ac / m) : 0.0f;
+            best = std::max (best, r[lag]);
+        }
+        if (best < 0.6f) return 0;
+        int lag = minLag;
+        while (lag <= maxLag && r[lag] > 0.0f) ++lag;
+        for (; lag < maxLag; ++lag)
+            if (r[lag] > 0.9f * best && r[lag] >= r[lag - 1] && r[lag] >= r[lag + 1]) return lag;
+        return 0;
+    }
+
+    // Returns the sub octave in sub and the octave up in up, both roughly at the level of the note.
+    inline void tick (float x, float& sub, float& up) noexcept
+    {
+        const float t = (float) lp2.tick (lp1.tick (dcb.tick (x)));
+        envNow = (float) env.tick (rect (t));
+        if (++decCount >= dec)
+        {
+            decCount = 0;
+            ring[w] = t; w = (w + 1) & (N - 1);
+            if (++hop >= Hop) { hop = 0; const int per = trackPeriod(); holdOff = per > 0 ? (int) (0.7 * per * dec) : 0; }
+        }
+        const float rp = std::max (t, 0.0f), rn = std::max (-t, 0.0f);
+        pkPos = rp > pkPos ? rp : pkPos + rel * (rp - pkPos);
+        pkNeg = rn > pkNeg ? rn : pkNeg + rel * (rn - pkNeg);
+        ++sinceFlip;
+        if (! high && t > 0.5f * pkPos + 1.0e-5f && sinceFlip >= holdOff) { high = true; sq = -sq; sinceFlip = 0; }
+        else if (high && t < -0.5f * pkNeg - 1.0e-5f) high = false;
+        sub = (float) subLP.tick (sq * envNow * 2.4f);
+        up = (float) upHP.tick (std::fabs ((float) band.tick (x)) - 0.64f * envNow) * 2.0f;
+    }
 };
 
 //==============================================================================
@@ -452,6 +580,7 @@ public:
         slapDelay.prepare ((int) (srF * 1.0) + 16);
         echoL.prepare ((int) (srB * 2.6) + 16); echoR.prepare ((int) (srB * 2.6) + 16);
         tank.prepare (srB);
+        octa.prepare (srF);
         springGain = springGainTable (srB);
        #ifdef KAHOL_TEST_BROWSER_CYCLE_LATENCY
         cycLen[0] = 128 * oversampleFactor; cycLen[1] = cycLen[2] = 128;
@@ -470,6 +599,9 @@ public:
         for (auto* q : allFrontFilters()) q->reset();
         for (auto* q : allBackFilters()) q->reset();
         slapPhase = tremPhase = 0; slapCur = echoCur = -1.0f;
+        cry.reset(); for (auto& st : phaseAp) st.reset(); for (auto& st : vibeAp) st.reset();
+        cryPhase = phasePhase = vibePhase = 0; cryPosCur = 0.5f; phaseLast = 0; vibeLamp = 0.5f;
+        octa.reset();
         inPeak = outPeak = 0;
     }
 
@@ -497,6 +629,31 @@ public:
                 const float e = std::min (ge, 1.0f), t = clampf ((e - fGateLo) / (fGateHi - fGateLo), 0.0f, 1.0f);
                 x *= t * t * (3.0f - 2.0f * t);
             }
+
+            // OCTA: sub octave and octave up blended with the dry note (see Octaver). Single notes track best.
+            if (mOcta > 0.0f)
+            {
+                float sub, up;
+                octa.tick (x, sub, up);
+                const float y = fOctaDry * x + fOctaSub * sub + fOctaUp * up;
+                x += mOcta * (y - x);
+            }
+
+            // CRY: wah. POSITION is the rocker (heel dark, toe bright); AUTO rocks it on its own at SPEED.
+            if (mCry > 0.0f)
+            {
+                float pos = fCryPos;
+                if (bCryAuto > 0.0f)
+                {
+                    const float lfo = 0.5f - 0.5f * (float) std::cos (cryPhase);
+                    pos = lerp (pos, lfo, bCryAuto);
+                }
+                cryPosCur += cryGlide * (pos - cryPosCur);
+                cry.tick (x, expo (380.0f, 2300.0f, cryPosCur), fCryQ, srF);
+                const float y = (cry.bp * cry.k * fCryRes + 0.18f * cry.lp) * fCryOut * lerp (2.4f, 1.0f, cryPosCur);   // a dark heel loses level, so it gets some back
+                x += mCry * (y - x);
+            }
+            cryPhase += 2.0 * kPi * (double) fCryHz / srF; if (cryPhase > 2.0 * kPi) cryPhase -= 2.0 * kPi;
 
             // LIFT
             if (mLift > 0.0f)
@@ -538,6 +695,34 @@ public:
                 y = (float) duoFix.tick (qDuoTone.tick (duoPost.tick (y))) * fDuoOut;
                 x += mDuo * (y - x);
             }
+
+            // PHASE: four all-pass stages swept together, with regeneration for the vocal swirl.
+            if (mPhase > 0.0f)
+            {
+                const float l = 0.5f - 0.5f * (float) std::cos (phasePhase);
+                const float a = AllPass1::coef (expo (180.0f, 180.0f * fPhaseSpan, l), srF);
+                float v = x + fPhaseFb * phaseLast;
+                for (auto& st : phaseAp) v = st.tick (v, a);
+                phaseLast = clampf (v, -2.0f, 2.0f);
+                const float y = 0.5f * (x + v);
+                x += mPhase * (y - x);
+            }
+            phasePhase += 2.0 * kPi * (double) fPhaseHz / srF; if (phasePhase > 2.0 * kPi) phasePhase -= 2.0 * kPi;
+
+            // VIBE: four all-pass stages at spread frequencies, all moved by one lopsided lamp-like wave. CHORUS mixes in the dry
+            // signal for the throb, VIBRATO plays the shifted signal alone.
+            if (mVibe > 0.0f)
+            {
+                const float s = 0.5f + 0.5f * (float) std::sin (vibePhase);
+                vibeLamp += (s > vibeLamp ? vibeRise : vibeFall) * (s - vibeLamp);
+                const float m = std::pow (2.0f, fVibeOct * (vibeLamp - 0.5f));
+                static constexpr float base[4] = { 95.0f, 290.0f, 720.0f, 1650.0f };
+                float v = x;
+                for (int k = 0; k < 4; ++k) v = vibeAp[k].tick (v, AllPass1::coef (base[k] * m, srF));
+                const float y = lerp (0.92f * (x + v) * (1.0f - 0.12f * fVibeInt * vibeLamp), v, bVibeVib);
+                x += mVibe * (y - x);
+            }
+            vibePhase += 2.0 * kPi * (double) fVibeHz / srF; if (vibePhase > 2.0 * kPi) vibePhase -= 2.0 * kPi;
 
             // SLAP
             if (mSlap > 0.0f)
@@ -769,6 +954,49 @@ private:
         const float thr = expo (0.0003f, 0.05f, p[inGate]) * 20.0f;
         fGateLo = thr * 0.5f; fGateHi = thr * 1.6f;
         if (first) gateLP.set (Biquad::LP, sr, 30.0, -6.0);
+
+        // OCTA
+        {
+            const bool wasOff = mOcta <= 0.0f;
+            mOcta = b[octaOn];
+            if (wasOff && mOcta > 0.0f && ! first) octa.reset();
+            fOctaSub = std::pow (p[octaSub], 1.5f) * 1.6f; fOctaUp = std::pow (p[octaUp], 1.5f) * 0.85f; fOctaDry = p[octaDry] * 1.1f;
+        }
+
+        // CRY
+        {
+            const bool wasOff = mCry <= 0.0f;
+            mCry = b[cryOn]; bCryAuto = b[cryAuto];
+            if (wasOff && mCry > 0.0f && ! first) cry.reset();
+            fCryPos = p[cryPos];
+            fCryQ = lerp (3.0f, 9.0f, p[cryPeak]);
+            fCryRes = lerp (2.6f, 4.2f, p[cryPeak]);
+            fCryOut = 1.0f / std::sqrt (fCryRes * 0.55f);
+            fCryHz = expo (0.6f, 9.0f, p[crySpeed]);
+            cryGlide = 1.0f - std::exp (-1.0f / (0.008f * (float) sr));
+        }
+
+        // PHASE
+        {
+            const bool wasOff = mPhase <= 0.0f;
+            mPhase = b[phaseOn];
+            if (wasOff && mPhase > 0.0f && ! first) { for (auto& st : phaseAp) st.reset(); phaseLast = 0.0f; }
+            fPhaseHz = expo (0.08f, 6.0f, p[phaseSpeed]);
+            fPhaseSpan = expo (1.5f, 12.0f, p[phaseDepth]);
+            fPhaseFb = p[phaseRegen] * 0.72f;
+        }
+
+        // VIBE
+        {
+            const bool wasOff = mVibe <= 0.0f;
+            mVibe = b[vibeOn]; bVibeVib = b[vibeVib];
+            if (wasOff && mVibe > 0.0f && ! first) for (auto& st : vibeAp) st.reset();
+            fVibeHz = expo (0.6f, 9.0f, p[vibeSpeed]);
+            fVibeInt = p[vibeInt];
+            fVibeOct = lerp (0.4f, 2.6f, p[vibeInt]);
+            vibeRise = 1.0f - std::exp (-1.0f / (0.004f * (float) sr));
+            vibeFall = 1.0f - std::exp (-1.0f / (0.025f * (float) sr));
+        }
 
         // LIFT
         mLift = b[liftOn]; bLiftGrit = b[liftGrit];
@@ -1022,6 +1250,14 @@ private:
     float mAmber = 0, fAmberDrv = 1, fAmberOut = 1;
     float mDuo = 0, bDuoOpen = 0, fDuoDrv = 1, fDuoOut = 1;
     float mSlap = 0, fSlapTime = .1f, fSlapFb = 0, fSlapWet = 0;
+    Octaver octa;
+    float mOcta = 0, fOctaSub = 0, fOctaUp = 0, fOctaDry = 1;
+    Svf cry;
+    double cryPhase = 0, phasePhase = 0, vibePhase = 0;
+    float mCry = 0, bCryAuto = 0, fCryPos = .5f, fCryQ = 5, fCryRes = 3, fCryOut = 1, fCryHz = 1, cryGlide = 1, cryPosCur = .5f;
+    AllPass1 phaseAp[4], vibeAp[4];
+    float mPhase = 0, fPhaseHz = .5f, fPhaseSpan = 4, fPhaseFb = 0, phaseLast = 0;
+    float mVibe = 0, bVibeVib = 0, fVibeHz = 2, fVibeInt = .6f, fVibeOct = 1, vibeLamp = .5f, vibeRise = 1, vibeFall = 1;
     float fAmpLevel = 1;
 
     // back
@@ -1073,7 +1309,12 @@ inline const std::vector<Preset>& presets()
                                  { { liftOn, true }, { springOn, false }, { roomOn, true } } },
         { "Iron Wall", Iron, { { ironGain, .65f }, { ironBass, .58f }, { ironTreble, .58f } }, { { springOn, false } } },
         { "Velvet Lead", Velvet, { { velvetGain, .6f }, { velvetMid, .65f }, { echoTime, .58f }, { echoFb, .32f }, { echoMix, .2f }, { roomMix, .2f }, { roomDecay, .45f } },
-                                 { { velvetLong, true }, { springOn, false }, { echoOn, true }, { roomOn, true } } }
+                                 { { velvetLong, true }, { springOn, false }, { echoOn, true }, { roomOn, true } } },
+        // board 2 pedals on the Dark Side amps: a drive into a hot lead amp with a little sub octave, and a slow phaser on a heavy rhythm
+        { "Octave Lead", Velvet, { { velvetGain, .55f }, { velvetMid, .62f }, { amberGain, .2f }, { amberLevel, .65f }, { octaSub, .3f }, { octaDry, .85f },
+                                   { echoTime, .6f }, { echoFb, .3f }, { echoMix, .2f }, { roomMix, .18f }, { roomDecay, .4f } },
+                                 { { amberOn, true }, { octaOn, true }, { springOn, false }, { echoOn, true }, { roomOn, true } } },
+        { "Phase Riff", Iron, { { ironGain, .6f }, { phaseSpeed, .22f }, { phaseDepth, .65f }, { phaseRegen, .4f } }, { { phaseOn, true }, { springOn, false } } }
     };
     return list;
 }
@@ -1141,6 +1382,7 @@ inline void formatValue (Fmt fmt, float v, char* out, size_t n)
         case FmtSlapMs:  std::snprintf (out, n, "%d ms", (int) std::lround (lerp (40.0f, 450.0f, v))); break;
         case FmtEchoMs:  std::snprintf (out, n, "%d ms", (int) std::lround (expo (60.0f, 1200.0f, v))); break;
         case FmtHz:      std::snprintf (out, n, "%.1f Hz", (double) expo (0.6f, 9.0f, v)); break;
+        case FmtSlowHz:  std::snprintf (out, n, "%.2f Hz", (double) expo (0.08f, 6.0f, v)); break;
         case FmtRoomS:   std::snprintf (out, n, "%.1f s", (double) lerp (0.6f, 4.5f, v)); break;
         case FmtGate:    if (v < 0.01f) std::snprintf (out, n, "OFF"); else std::snprintf (out, n, "%.1f", (double) (v * 10.0f)); break;
         case Fmt10:
