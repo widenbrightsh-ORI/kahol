@@ -620,10 +620,23 @@ void KaholProcessor::writeFactoryOverrides() const
     if (file.getParentDirectory().createDirectory().wasOk()) xml.writeTo (file);
 }
 
+// The factory sound the current sound stands for: the factory sound itself, or anything with a factory sound's name (a board
+// slot, which is stored as the player's own sound, or a saved sound that took a factory name). -1 when there is none.
+int KaholProcessor::currentFactoryIndex() const
+{
+    const auto& list = kahol::presets();
+    const int index = presetIndex.load();
+    if (! isUserPreset() && index >= 0 && index < (int) list.size()) return index;
+    const auto name = getPresetName().trim();
+    for (int i = 0; i < (int) list.size(); ++i)
+        if (name.equalsIgnoreCase (list[(size_t) i].name)) return i;
+    return -1;
+}
+
 juce::String KaholProcessor::overwriteFactorySound()
 {
-    const int index = presetIndex.load();
-    if (isUserPreset() || index < 0 || index >= (int) kahol::presets().size()) return {};
+    const int index = currentFactoryIndex();
+    if (index < 0) return {};
     Sound sound;
     sound.p = readParams();
     sound.ir = getCabIRPath();
@@ -637,8 +650,8 @@ juce::String KaholProcessor::overwriteFactorySound()
 
 juce::String KaholProcessor::restoreFactorySound()
 {
-    const int index = presetIndex.load();
-    if (isUserPreset() || index < 0 || index >= (int) kahol::presets().size()) return {};
+    const int index = currentFactoryIndex();
+    if (index < 0) return {};
     const juce::String name (kahol::presets()[(size_t) index].name);
     factoryOverrides.erase (name);
     writeFactoryOverrides();
