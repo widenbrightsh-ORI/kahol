@@ -129,18 +129,12 @@ private:
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler;
     juce::dsp::Convolution roomConv, cabConv;
     kahol::Delay preL, preR;
-    // ROOM's SHIMMER loop: octave-up shifters, filters and the one-block queue that carries the tail back into the reverb
-    kahol::OctaveUp shimUp[2];
-    kahol::Biquad shimHP[2], shimLP[2];
-    std::vector<float> shimQueue[2];
-    int shimRead = 0, shimWrite = 0;
+    // ROOM's SHIMMER: its own octave-up reverb, layered over the room
+    kahol::Shimmer shimmer;
     float shimMix = 0.0f;
-    void resetShimmer()
-    {
-        for (int c = 0; c < 2; ++c) { shimUp[c].clear(); shimHP[c].reset(); shimLP[c].reset(); std::fill (shimQueue[c].begin(), shimQueue[c].end(), 0.0f); }
-        shimRead = shimWrite = 0;
-    }
-    juce::AudioBuffer<float> work, wetBuf;
+    bool shimActive = false;
+    void resetShimmer() { shimmer.clear(); shimActive = false; }
+    juce::AudioBuffer<float> work, wetBuf, shimBuf;
 
     double sr = 48000.0;
     int maxBlock = 512;
