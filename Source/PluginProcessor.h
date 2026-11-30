@@ -51,7 +51,10 @@ public:
     juce::String getPresetName() const;                     // name of the sound loaded last, factory or the user's own
     bool isUserPreset() const;
 
-    juce::StringArray getUserPresetNames() const;
+    // Sounds and the board come in two sets: the normal looks and Dark Side. The set that shows follows the look.
+    static constexpr int numSets = 2;
+    int getSoundSet() const                                 { return uiTheme.load() == 3 ? 1 : 0; }
+    juce::StringArray getUserPresetNames (int set = -1) const;   // -1: both sets
     bool saveUserPreset (const juce::String& name);         // the current sound, under this name
     bool loadUserPreset (const juce::String& name);
     bool deleteUserPreset (const juce::String& name);
@@ -106,7 +109,7 @@ private:
     void timerCallback() override;
     kahol::Params readParams() const;
 
-    struct Sound { kahol::Params p; juce::String name; bool user = false, valid = false; };
+    struct Sound { kahol::Params p; juce::String name; bool user = false, valid = false, darkSide = false; };
     struct Guitar { juce::String name; float input = kahol::kFloats[kahol::inGain].def; };
     static juce::File dataFolder();
     static juce::File presetFile (const juce::String& name);
@@ -126,6 +129,17 @@ private:
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler;
     juce::dsp::Convolution roomConv, cabConv;
     kahol::Delay preL, preR;
+    // ROOM's SHIMMER loop: octave-up shifters, filters and the one-block queue that carries the tail back into the reverb
+    kahol::OctaveUp shimUp[2];
+    kahol::Biquad shimHP[2], shimLP[2];
+    std::vector<float> shimQueue[2];
+    int shimRead = 0, shimWrite = 0;
+    float shimMix = 0.0f;
+    void resetShimmer()
+    {
+        for (int c = 0; c < 2; ++c) { shimUp[c].clear(); shimHP[c].reset(); shimLP[c].reset(); std::fill (shimQueue[c].begin(), shimQueue[c].end(), 0.0f); }
+        shimRead = shimWrite = 0;
+    }
     juce::AudioBuffer<float> work, wetBuf;
 
     double sr = 48000.0;
@@ -137,7 +151,7 @@ private:
     juce::CriticalSection irLock;                           // guards the strings below, which the host may read from another thread
     juce::String cabIrPath, currentName;
     bool currentUser = false;
-    std::array<Sound, numSlots * numBanks> board;
+    std::array<Sound, numSlots * numBanks * numSets> board;   // normal banks A and B, then Dark Side A and B
     std::array<Guitar, numGuitars> guitars;
     float lastInput = -1.0f;                                // INPUT as the timer last saw it
     int guitarSettle = 0;                                   // timer ticks until a moved INPUT is written to its guitar
