@@ -87,9 +87,9 @@ int main()
     const double target = levelDb (withAmp (Stack));
     std::printf ("target (STACK at defaults): %.2f dB\n", target);
 
-    const int amps[3] = { Razor, Iron, Velvet };
-    const char* names[3] = { "RAZOR", "IRON", "VELVET" };
-    for (int k = 0; k < 3; ++k)
+    const int amps[4] = { Razor, Iron, Velvet, HiStack };
+    const char* names[4] = { "RAZOR", "IRON", "VELVET", "HISTACK" };
+    for (int k = 0; k < 4; ++k)
     {
         auto& c = Rig::kHiGain[k];
         for (auto& d : c.compDb) d = 0;
@@ -115,7 +115,7 @@ int main()
     }
 
     std::printf ("\ncheck, dB against target (defaults, then GAIN 0 / 5 / 10 with defaults otherwise):\n");
-    for (int k = 0; k < 3; ++k)
+    for (int k = 0; k < 4; ++k)
     {
         auto& c = Rig::kHiGain[k];
         std::printf ("%-7s default %+.2f", names[k], levelDb (withAmp (amps[k])) - target);
