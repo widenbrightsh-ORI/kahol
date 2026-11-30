@@ -1474,9 +1474,9 @@ public:
             sync();
             return true;
         }
-        // Ori's factory editing, deliberately not in any menu: Cmd (Ctrl) + Alt + Shift + F writes the sound playing now over the
-        // factory sound it came from, Cmd (Ctrl) + Alt + Shift + R puts the original back. (Hebrew layout: the same keys.)
-        if (mods.isCommandDown() && mods.isAltDown() && mods.isShiftDown())
+        // Ori's factory editing, deliberately not in any menu: Cmd (Ctrl) + Shift + F writes the sound playing now over the
+        // factory sound it came from, Cmd (Ctrl) + Shift + R puts the original back. (Hebrew layout: the same keys.)
+        if (mods.isCommandDown() && mods.isShiftDown() && ! mods.isAltDown())
         {
             const bool write = code == 'F' || code == 'f' || code == 0x05db, undo = code == 'R' || code == 'r' || code == 0x05e8;
             if (write || undo)
