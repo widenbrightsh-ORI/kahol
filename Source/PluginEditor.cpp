@@ -842,7 +842,7 @@ const std::vector<GuideSection>& guideSections()
             { "RAZOR", "120 W head, 4x12 closed back. Modern, tight high gain for fast, palm-muted riffs. TIGHT cuts the lows ahead of the gain stages, BRIGHT opens the top at lower gain. Key R." },
             { "IRON", "150 W head, 4x12 closed back. Heavy, saturated and deep. SCOOP is the deep mid cut of the classic heavy sound; FLAT keeps the mids for a thicker rhythm. DEEP adds weight to the low end. Key I." },
             { "VELVET", "50 W, 2x12 closed back. A singing lead amp: mid-forward, smooth on top, and the notes bloom and hold. LONG adds sustain, WARM rounds off the top. Key V." },
-            { "BLEND", "RAZOR, IRON and VELVET at once, each with the settings from its own tab, balanced like faders on a mixer. Key B." } } },
+            { "BLEND", "STACK, RAZOR, IRON and VELVET at once, each with the settings from its own tab, balanced like faders on a mixer. Key B." } } },
         { "Pedals, before the amp", 1, {
             { "LIFT", "Clean boost of up to 20 dB that pushes the amp harder. GRIT adds a little hair of its own." },
             { "SWEEP", "Envelope filter: an auto-wah that opens with every pick stroke. SENS sets how easily, PEAK how sharp, and the switches choose direction, speed and range." },
@@ -1189,7 +1189,7 @@ const AmpDef ampDefs[numAmpTabs] = {
     { Razor,  AmpDef::darkSide, "RAZOR",    "120 W / 4x12",       "4x12 CLOSED",    0xff56606b, 0xff1d2228, 0x26ffb070, { razorGain, razorBass, razorMid, razorTreble, razorPres, razorMaster }, { razorTight, razorBright } },
     { Iron,   AmpDef::darkSide, "IRON",     "150 W / 4x12",       "4x12 DEEP",      0xff4a3b33, 0xff17110e, 0x26ff8a4a, { ironGain, ironBass, ironMid, ironTreble, ironPres, ironMaster }, { ironScoop, ironDeep } },
     { Velvet, AmpDef::darkSide, "VELVET",   "50 W / 2x12",        "2x12 CLOSED",    0xff6a3a5e, 0xff2a1226, 0x26ffb8d8, { velvetGain, velvetBass, velvetMid, velvetTreble, velvetPres, velvetMaster }, { velvetLong, velvetWarm } },
-    { Blend,  AmpDef::darkSide, "BLEND",    "3 AMPS IN PARALLEL", "3 MATCHED CABS", 0xff5a4636, 0xff1e1712, 0x26ffa060, { blendRazor, blendIron, blendVelvet }, {} }
+    { Blend,  AmpDef::darkSide, "BLEND",    "4 AMPS IN PARALLEL", "4 MATCHED CABS", 0xff5a4636, 0xff1e1712, 0x26ffa060, { blendStack, blendRazor, blendIron, blendVelvet }, {} }
 };
 
 // The coloured tile of one amp: its name, its controls, and the output level at the far edge.
@@ -1818,19 +1818,27 @@ private:
     {
         presetBox.clear (juce::dontSendNotification);
         int id = 1;
-        // each look lists its own set: Dark Side the sounds on its amps (STACK is in both), the other looks the rest
-        const bool darkSet = processor.getSoundSet() == 1;
-        for (auto& pr : kahol::presets())
+        // two sections, normal and Dark Side, the look's own first. Each holds its factory sounds, then the user's sounds saved in that look.
+        // A factory sound on STACK sits in the normal section unless it was made for the Dark Side board.
+        const int own = processor.getSoundSet();
+        userNames.clear();
+        for (int k = 0; k < 2; ++k)
         {
-            if (darkSet ? isDarkSideAmp (pr.amp) : ! isDarkSideOnly (pr.amp)) presetBox.addItem (pr.name, id);
-            ++id;
-        }
-        userNames = processor.getUserPresetNames (processor.getSoundSet());
-        if (! userNames.isEmpty())
-        {
-            presetBox.addSeparator();
-            presetBox.addSectionHeading ("My sounds");
-            for (int i = 0; i < userNames.size(); ++i) presetBox.addItem (userNames[i], userBase + i);
+            const int set = k == 0 ? own : 1 - own;
+            if (k > 0) presetBox.addSeparator();
+            presetBox.addSectionHeading (set == 1 ? "Dark Side" : "Normal");
+            id = 1;
+            for (auto& pr : kahol::presets())
+            {
+                if (isDarkSideOnly (pr.amp) == (set == 1)) presetBox.addItem (pr.name, id);
+                ++id;
+            }
+            const auto mine = processor.getUserPresetNames (set);
+            if (! mine.isEmpty())
+            {
+                presetBox.addSectionHeading (set == 1 ? "My Dark Side sounds" : "My sounds");
+                for (const auto& n : mine) { presetBox.addItem (n, userBase + userNames.size()); userNames.add (n); }
+            }
         }
         shownName = juce::String ("\n");   // forces the next sync to show the current sound again
     }
