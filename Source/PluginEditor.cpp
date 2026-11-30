@@ -330,6 +330,13 @@ class Dial final : public juce::Slider
 public:
     explicit Dial (const Palette& p) : pal (p) {}
 
+    // A sideways swipe is for the pedal boards, not for the knob: it goes up to the parent.
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
+    {
+        if (std::abs (w.deltaX) > std::abs (w.deltaY) || e.mods.isShiftDown()) juce::Component::mouseWheelMove (e, w);
+        else juce::Slider::mouseWheelMove (e, w);
+    }
+
     void paint (juce::Graphics& g) override
     {
         const auto area = getLocalBounds().toFloat();
@@ -878,7 +885,12 @@ const std::vector<GuideSection>& guideSections()
             { "SWEEP", "Envelope filter: an auto-wah that opens with every pick stroke. SENS sets how easily, PEAK how sharp, and the switches choose direction, speed and range." },
             { "AMBER", "Transparent low to medium gain overdrive. It keeps the character of the amp and is the most touch sensitive of the drives." },
             { "DUO", "Overdrive with two voices. MID is tight with a mid hump that cuts through for solos. OPEN is fuller and closer to an amp breaking up." },
-            { "SLAP", "Short slapback delay in front of the amp." } } },
+            { "SLAP", "Short slapback delay in front of the amp." },
+            { "BOARD 2", "A second board of colour pedals, the kind a modern rock lead player keeps on the floor. Both boards always play; the switch only chooses which one you see. Swipe sideways over the pedals to move between them. A dot on a board's name means a pedal there is on." },
+            { "OCTA", "Octave box. SUB adds a note an octave down, UP an octave up, DRY sets your own note. A little SUB under a solo thickens it. Plays single notes best." },
+            { "CRY", "Wah. POSITION is the rocker, heel dark and toe bright; give it to an expression pedal or a MIDI controller to play it with your foot. AUTO rocks it on its own at SPEED." },
+            { "PHASE", "Four-stage phaser. Slow SPEED for a wide swirl on riffs, REGEN for a more vocal sweep." },
+            { "VIBE", "Lamp-style vibe: a lopsided, throbbing sweep. CHORUS mixes in the dry sound, VIBRATO bends the pitch only." } } },
         { "Cabinet", 1, {
             { "POSITION", "Where the microphone points: 0 is the centre of the speaker (bright), 10 is the edge (round)." },
             { "DISTANCE", "Further away means less bass and more air." },
@@ -905,6 +917,7 @@ const std::vector<GuideSection>& guideSections()
             { "0", "The next guitar." },
             { "U", "Tuner, on and off. Its - and + retune the whole guitar half a tone at a time (TUNE)." },
             { "Shift L W A D P", "LIFT, SWEEP, AMBER, DUO, SLAP: each pedal on and off." },
+            { "Shift O C F V", "OCTA, CRY, PHASE, VIBE on board 2." },
             { "Esc", "Closes this guide." },
             { "", "The keys always work in the standalone app. Inside a DAW they work only while the plugin window has the keyboard." } } }
     };
@@ -1307,10 +1320,35 @@ public:
             { "ECHO",    echoOn,   { echoTime, echoFb, echoTone, echoMix }, { echoPing } },
             { "ROOM",    roomOn,   { roomMix, roomDecay, roomShimTone }, { roomHall, roomShimmer } }
         };
+        // the second board: the colour pedals of a modern rock lead rig (octave, wah, phaser, vibe)
+        static const ModuleDef pre2[4] = {
+            { "OCTA",  octaOn,  { octaSub, octaUp, octaDry }, {} },
+            { "CRY",   cryOn,   { cryPos, cryPeak, crySpeed }, { cryAuto } },
+            { "PHASE", phaseOn, { phaseSpeed, phaseDepth, phaseRegen }, {} },
+            { "VIBE",  vibeOn,  { vibeSpeed, vibeInt }, { vibeVib } }
+        };
+        pedalClip.setInterceptsMouseClicks (false, true);
+        addAndMakeVisible (pedalClip);
+        slideTicker.tick = [this] { slideStep(); };
         for (auto& d : pre)
         {
             auto* m = preModules.add (new Module (state, d, pal));
-            addAndMakeVisible (*m);
+            pedalClip.addAndMakeVisible (*m);
+        }
+        for (auto& d : pre2)
+        {
+            auto* m = preModules2.add (new Module (state, d, pal));
+            pedalClip.addChildComponent (*m);
+        }
+        for (int i = 0; i < 2; ++i)
+        {
+            auto* choice = boardBtns.add (new Segment (i == 0 ? "BOARD 1" : "BOARD 2", {}, pal));
+            choice->setRadioGroupId (10);
+            choice->setClickingTogglesState (true);
+            choice->setTitle (i == 0 ? "Pedal board 1: boost, envelope filter, drives, slapback" : "Pedal board 2: octave, wah, phaser, vibe");
+            choice->setToggleState (i == 0, juce::dontSendNotification);
+            choice->onClick = [this, i] { if (boardBtns[i]->getToggleState()) showPedalBoard (i); };
+            addAndMakeVisible (*choice);
         }
         for (auto& d : post)
         {
@@ -1499,7 +1537,8 @@ public:
         if (mods.isShiftDown() && ! mods.isCommandDown() && ! mods.isAltDown() && ! mods.isCtrlDown())
         {
             static const struct { juce::juce_wchar letter; const char* id; } pedalKeys[] = {
-                { 'L', "lift_on" }, { 'W', "sweep_on" }, { 'A', "amber_on" }, { 'D', "duo_on" }, { 'P', "slap_on" } };
+                { 'L', "lift_on" }, { 'W', "sweep_on" }, { 'A', "amber_on" }, { 'D', "duo_on" }, { 'P', "slap_on" },
+                { 'O', "octa_on" }, { 'C', "cry_on" }, { 'F', "phase_on" }, { 'V', "vibe_on" } };
             const auto upper = juce::CharacterFunctions::toUpperCase (key.getTextCharacter());
             for (const auto& k : pedalKeys)
                 if (upper == k.letter)
@@ -1511,6 +1550,7 @@ public:
                         prm->setValueNotifyingHost (on ? 0.0f : 1.0f);
                         prm->endChangeGesture();
                     }
+                    if ((&k - pedalKeys >= 5) != (pedalBoard == 1)) showPedalBoard (&k - pedalKeys >= 5 ? 1 : 0);   // show the board the pedal sits on
                     sync();
                     return true;
                 }
@@ -1595,6 +1635,8 @@ public:
             else { presetBox.setSelectedId (0, juce::dontSendNotification); if (name.isNotEmpty()) presetBox.setText (name, juce::dontSendNotification); }
             deleteBtn.setVisible (user);
         }
+
+        refreshBoardMarks();
 
         // board
         const int active = processor.getActiveSlot();
@@ -1686,7 +1728,9 @@ public:
         g.setColour (pal.hairline);
         g.fillRect (juce::Rectangle<float> ((float) left, (float) headerHeight - 0.5f, (float) width, 1.0f));
 
-        section (g, "Pedals", "Before the amp, signal runs left to right", pedalsTitle);
+        section (g, "Pedals", pedalBoard == 0 ? "Before the amp, signal runs left to right" : "OCTA and CRY run first, PHASE and VIBE after the drives", pedalsTitle);
+        g.setColour (pal.control);
+        g.fillRoundedRectangle (boardBtns.getFirst()->getBounds().getUnion (boardBtns.getLast()->getBounds()).expanded (2).toFloat(), 9.0f);
         section (g, "Amp", themeMode == 3 ? "High gain, from tight to singing" : "One amp, or three in parallel", ampTitle);
         section (g, "Cabinet", "Cabinet and microphone", cabTitle);
         section (g, "Effects", "After the microphone", effectsTitle);
@@ -1742,7 +1786,12 @@ public:
         match.setBounds (left, boardRow, width, boardHeight);
         guide.setBounds (getLocalBounds());
 
-        placeRow (preModules, juce::Rectangle<int> (left, pedalsRow, width, moduleHeight));
+        pedalClip.setBounds (left, pedalsRow, width, moduleHeight);
+        placeRow (preModules, pedalClip.getLocalBounds());
+        placeRow (preModules2, pedalClip.getLocalBounds());
+        placeBoards();
+        auto boardRow = juce::Rectangle<int> (left + 86, pedalsTitle + 2, 148, titleHeight - 4);
+        for (auto* c : boardBtns) c->setBounds (boardRow.removeFromLeft (74));
         placeRow (postModules, juce::Rectangle<int> (left, effectsRow, width, moduleHeight));
 
         layoutTabs();
@@ -2095,7 +2144,87 @@ private:
     APVTS& state;
     Look& look;
     Palette pal = lightPalette();   // declared before every control that draws with it
-    juce::OwnedArray<Module> preModules, postModules;
+    juce::OwnedArray<Module> preModules, preModules2, postModules;
+    juce::OwnedArray<Segment> boardBtns;
+    int pedalBoard = 0;
+
+    // A sideways swipe or scroll over the pedals moves between the boards: left shows BOARD 2, right BOARD 1.
+    // A mouse without a sideways wheel can do the same with Shift and the wheel.
+    float swipeSum = 0.0f;
+    bool swipeDone = false;
+    juce::uint32 swipeLast = 0;
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
+    {
+        const auto area = juce::Rectangle<int> (grid::left, grid::pedalsTitle, grid::width, grid::pedalsRow + grid::moduleHeight - grid::pedalsTitle);
+        const bool sideways = std::abs (w.deltaX) > 0.7f * std::abs (w.deltaY);
+        if ((! sideways && ! e.mods.isShiftDown()) || ! area.contains (e.getEventRelativeTo (this).getPosition())) return;
+        const float dx = sideways ? w.deltaX : w.deltaY;
+        const auto now = juce::Time::getMillisecondCounter();
+        if (now - swipeLast > 350) { swipeSum = 0.0f; swipeDone = false; }   // a new gesture
+        swipeLast = now;
+        if (swipeDone) return;                                               // one switch per gesture, momentum included
+        swipeSum += dx;                                                      // fingers left reveal BOARD 2, like turning a page
+        if (w.isSmooth && std::abs (swipeSum) < 0.012f) return;              // a wheel notch switches at once, a trackpad after a short swipe
+        swipeDone = true;
+        showPedalBoard (swipeSum < 0.0f ? 1 : 0);
+    }
+
+    // The pedals sit on two boards that share the row. A board with a pedal switched on while the other is shown gets a dot.
+    // The two boards sit side by side in a clipped strip and slide across when the shown board changes.
+    struct SlideTicker : juce::Timer { std::function<void()> tick; void timerCallback() override { tick(); } };
+    juce::Component pedalClip;
+    SlideTicker slideTicker;
+    float slidePos = 0.0f;    // 0 shows BOARD 1, 1 shows BOARD 2, in between while sliding
+    float slideFrom = 0.0f;
+    double slideStart = 0.0;
+    static constexpr double slideMs = 380.0;
+
+    void placeBoards()
+    {
+        const float shift = (float) (pedalClip.getWidth() + 10) * slidePos;
+        for (auto* m : preModules)  m->setTransform (juce::AffineTransform::translation (-shift, 0.0f));
+        for (auto* m : preModules2) m->setTransform (juce::AffineTransform::translation ((float) (pedalClip.getWidth() + 10) - shift, 0.0f));
+        const bool moving = slideTicker.isTimerRunning();
+        for (auto* m : preModules)  m->setVisible (moving || pedalBoard == 0);
+        for (auto* m : preModules2) m->setVisible (moving || pedalBoard == 1);
+    }
+
+    void slideStep()
+    {
+        const float target = (float) pedalBoard;
+        const float t = (float) juce::jlimit (0.0, 1.0, (juce::Time::getMillisecondCounterHiRes() - slideStart) / slideMs);
+        const float ease = 1.0f - std::pow (1.0f - t, 4.0f);                   // quick start, long soft landing
+        slidePos = slideFrom + (target - slideFrom) * ease;
+        if (t >= 1.0f) { slidePos = target; slideTicker.stopTimer(); }
+        placeBoards();
+    }
+
+    void showPedalBoard (int which)
+    {
+        pedalBoard = juce::jlimit (0, 1, which);
+        if (std::abs ((float) pedalBoard - slidePos) > 0.003f)
+        {
+            slideFrom = slidePos;
+            slideStart = juce::Time::getMillisecondCounterHiRes();
+            slideTicker.startTimerHz (60);
+        }
+        placeBoards();
+        for (int i = 0; i < boardBtns.size(); ++i) boardBtns[i]->setToggleState (i == pedalBoard, juce::dontSendNotification);
+        refreshBoardMarks();
+        repaint();
+    }
+    void refreshBoardMarks()
+    {
+        static const int ons[2][5] = { { liftOn, sweepOn, amberOn, duoOn, slapOn }, { octaOn, cryOn, phaseOn, vibeOn, -1 } };
+        for (int i = 0; i < 2; ++i)
+        {
+            bool any = false;
+            for (int id : ons[i])
+                if (id >= 0 && state.getRawParameterValue (KaholProcessor::paramId (kBools[id].key))->load() > 0.5f) any = true;
+            const juce::String label = juce::String ("BOARD ") + juce::String (i + 1) + (any && i != pedalBoard ? juce::String (juce::CharPointer_UTF8 (" \xe2\x80\xa2")) : juce::String());
+            if (boardBtns[i]->getName() != label) { boardBtns[i]->setName (label); boardBtns[i]->repaint(); }
+        }
+    }
     juce::OwnedArray<Segment> tabs, guitarBtns, bankBtns;
     juce::OwnedArray<AmpFace> faces;
     juce::OwnedArray<SlotButton> slots;

@@ -12,7 +12,7 @@ juce::String prettyName (const char* key)
     static const std::pair<const char*, const char*> groups[] = {
         { "in", "Input" }, { "out", "Output" }, { "lift", "Lift" }, { "sweep", "Sweep" }, { "amber", "Amber" }, { "duo", "Duo" },
         { "slap", "Slap" }, { "glass", "Glass" }, { "head", "Headroom" }, { "edge", "Edge" }, { "stack", "Stack" }, { "hstack", "Dark Stack" }, { "razor", "Razor" }, { "iron", "Iron" }, { "velvet", "Velvet" }, { "blend", "Blend" }, { "trio", "Trio" }, { "amp", "Amp" },
-        { "cab", "Mic" }, { "comp", "Squeeze" }, { "trem", "Sway" }, { "chorus", "Chorus" }, { "spring", "Spring" }, { "echo", "Echo" }, { "room", "Room" }
+        { "cab", "Mic" }, { "octa", "Octa" }, { "cry", "Cry" }, { "phase", "Phase" }, { "vibe", "Vibe" }, { "comp", "Squeeze" }, { "trem", "Sway" }, { "chorus", "Chorus" }, { "spring", "Spring" }, { "echo", "Echo" }, { "room", "Room" }
     };
     const auto k = juce::String (key);
     const auto group = k.upToFirstOccurrenceOf (".", false, false);
