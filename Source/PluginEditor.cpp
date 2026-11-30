@@ -1675,6 +1675,7 @@ public:
             }
         }
 
+        if (noticeTicks > 0 && --noticeTicks == 0) repaint();
         if (tuner.isVisible() && ++tunerTick % 2 == 0) tuner.setReading (processor.readTunerPitch());
         {
             // TUNE shows on the tuner strip, and on the Tuner button while it is away from 0
@@ -1728,7 +1729,9 @@ public:
         g.setColour (pal.hairline);
         g.fillRect (juce::Rectangle<float> ((float) left, (float) headerHeight - 0.5f, (float) width, 1.0f));
 
-        section (g, "Pedals", pedalBoard == 0 ? "Before the amp, signal runs left to right" : "OCTA and CRY run first, PHASE and VIBE after the drives", pedalsTitle);
+        // a notice (factory sound written or restored) takes the place of the Pedals hint for a few seconds; the board stays usable
+        if (noticeTicks > 0) section (g, "Pedals", noticeText, pedalsTitle, true);
+        else section (g, "Pedals", pedalBoard == 0 ? "Before the amp, signal runs left to right" : "OCTA and CRY run first, PHASE and VIBE after the drives", pedalsTitle);
         g.setColour (pal.control);
         g.fillRoundedRectangle (boardBtns.getFirst()->getBounds().getUnion (boardBtns.getLast()->getBounds()).expanded (2).toFloat(), 9.0f);
         section (g, "Amp", themeMode == 3 ? "High gain, from tight to singing" : "One amp, or three in parallel", ampTitle);
@@ -1802,14 +1805,14 @@ public:
     }
 
 private:
-    void section (juce::Graphics& g, const char* title, const char* note, int y) const
+    void section (juce::Graphics& g, const char* title, const juce::String& note, int y, bool strong = false) const
     {
         const juce::Rectangle<int> row (grid::left, y, grid::width, grid::titleHeight);
         g.setColour (pal.ink);
         g.setFont (uiFont (19.0f, Weight::semibold, -0.02f));
         g.drawText (title, row, juce::Justification::centredLeft, false);
-        g.setColour (pal.ink2);
-        g.setFont (uiFont (12.0f));
+        g.setColour (strong ? pal.ink : pal.ink2);
+        g.setFont (uiFont (strong ? 13.0f : 12.0f, strong ? Weight::semibold : Weight::regular));
         g.drawText (note, row, juce::Justification::centredRight, false);
     }
 
@@ -1969,6 +1972,12 @@ private:
     // The row under the header holds the board, or the tuner, or the input matching read-out.
     void showBoard()
     {
+        // hiding a component that has keyboard focus drops focus out of the plugin window (in a host the keys then go to the
+        // host), so hand it back to the editor when it was inside before
+        auto* editor = findParentComponentOfClass<juce::AudioProcessorEditor>();
+        const bool hadFocus = editor != nullptr && editor->hasKeyboardFocus (true);
+        const juce::ScopeGuard keepKeys { [editor, hadFocus] {
+            if (hadFocus && editor->isShowing() && ! editor->hasKeyboardFocus (true)) editor->grabKeyboardFocus(); } };
         const bool tuning = tunerBtn.getToggleState(), matching = matchTicks >= 0, board = ! tuning && ! matching;
         tuner.setVisible (tuning);
         match.setVisible (matching);
@@ -1978,13 +1987,13 @@ private:
         repaint();
     }
 
-    // A short message in the row under the header, gone after a few seconds (it borrows the input matching read-out).
+    // A short message where the Pedals hint is, gone after a few seconds. It does not cover the board (it used to borrow the
+    // board row, which hid the slots for 3 seconds and took keyboard focus away from a clicked slot, so the next shortcut got lost).
     void notice (const juce::String& text)
     {
-        if (tunerBtn.getToggleState()) { tunerBtn.setToggleState (false, juce::dontSendNotification); showTuner (false); }
-        match.finished (text);
-        matchTicks = matchListen;
-        showBoard();
+        noticeText = text;
+        noticeTicks = 24 * 4;
+        repaint();
     }
 
     void endMatch()
@@ -2245,7 +2254,8 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     juce::ParameterAttachment ampAttachment;
     static constexpr int matchListen = 24 * 5, matchHold = 24 * 3;   // sync runs 24 times a second
-    int shown = 0, themeMode = -1, tunerTick = 0, matchTicks = -1;
+    int shown = 0, themeMode = -1, tunerTick = 0, matchTicks = -1, noticeTicks = 0;
+    juce::String noticeText;
     bool shownUser = false;
     Naming naming = Naming::none;
 };
