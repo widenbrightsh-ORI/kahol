@@ -118,6 +118,7 @@ int main (int argc, char** argv)
         for (int row = 0; row < 2; ++row)
         {
             Params p; for (int b : { cryOn, duoOn, compOn, echoOn, tremOn }) p.b[b] = true;
+            if (row == 1) p.b[cryOn] = p.b[duoOn] = false;   // the effects alone
             std::vector<float> tone (48000); for (size_t i = 0; i < tone.size(); ++i) tone[i] = 0.2f * (float) std::sin (2 * kPi * 110.0 * (double) i / sr);
             Rig rig; rig.prepare (sr, 2); rig.setParams (p); render (rig, tone, 0, 30000, 64, aL, aR);
             const Params before = p; (void) before;

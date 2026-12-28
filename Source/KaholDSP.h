@@ -1306,7 +1306,7 @@ private:
     static constexpr float kOpenLevelDb[6] = { -24.66f, -24.33f, -24.40f, -25.06f, -26.57f, -28.87f };
     // Levels of the pedal circuits, volts to engine units. Over GAIN (0 to 10 in steps of 2) they keep each drive about as loud as it was before
     // it became a circuit; dev/render/pedals.cpp measures them.
-    static constexpr float kAmberLevelDb[6] = { -24.60f, -28.90f, -27.73f, -27.67f, -29.08f, -31.50f };
+    static constexpr float kAmberLevelDb[6] = { -24.60f, -29.38f, -29.23f, -27.97f, -27.93f, -31.50f };   // over the root of GAIN: the circuit wakes up right at the start of the knob
     static constexpr float kMidLevelDb[6] = { -12.22f, -10.32f, -9.22f, -9.48f, -11.30f, -14.15f };
     static constexpr float kFuzzGeLevelDb[6] = { -5.49f, -5.36f, -5.41f, -5.61f, -5.88f, -6.32f }, kFuzzSiLevelDb[6] = { -7.72f, -7.59f, -7.68f, -7.93f, -8.27f, -9.03f };   // over FUZZ
     // what BIAS takes away towards its two ends, given back
@@ -1446,7 +1446,7 @@ private:
         // AMBER
         if (starts (mAmber, b[amberOn])) amber.clear();
         if (mAmber > 0.0f) amber.set (p[amberGain], p[amberTreble]);
-        fAmberOut = fromDb (gainTable (kAmberLevelDb, p[amberGain]) + lerp (-14.0f, 10.0f, p[amberLevel]));
+        fAmberOut = fromDb (gainTable (kAmberLevelDb, std::sqrt (p[amberGain])) + lerp (-14.0f, 10.0f, p[amberLevel]));
 
         // DUO
         {
