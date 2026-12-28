@@ -11,6 +11,8 @@
 #include <mutex>
 #include <vector>
 
+#include "OpenDrive.h"
+
 namespace kahol
 {
 static constexpr double kPi = 3.14159265358979323846;
@@ -845,7 +847,7 @@ struct Voicing
     float pmF = 800, c1 = 0, l1 = 0, g2 = 0, D1b = 0, p1b = 2, a1b = 1, c2 = 0, l2 = 0, g3 = 0, D1c = 0, p1c = 2, a1c = 1;
 };
 // Overdrive pedal curves (D, p, a as above).
-struct PedalTune { float amberD = 2.2f, amberP = 2, amberA = 1.4f, duoD = 2.0f, duoP = 2, duoA = 1.15f, openD = 2.2f, openP = 2, openA = 1.3f, gritD = 2.2f, gritP = 2, gritA = 1.5f; };
+struct PedalTune { float amberD = 2.2f, amberP = 2, amberA = 1.4f, duoD = 2.0f, duoP = 2, duoA = 1.15f, gritD = 2.2f, gritP = 2, gritA = 1.5f; };
 static const PedalTune kPedal;
 static const Voicing kVox[kNumVox] = {
     { 72, 2100, 0,  4.0f, 2, 1.5f, 480, .55f, -6.5f, 110, 500, 3200, 2.4f, 3, .5f, 2.49f, .3924f, 2.2f,     75, .9f, 95, 2.2f, 420, -2.5f, 2200, 1.5f, 4300 },
@@ -923,6 +925,7 @@ public:
         chorusDelay.prepare ((int) (srB * 0.03) + 16);
         tank.prepare (srB);
         octa.prepare (srF);
+        openDrive.prepare (srF);
         springGain = springGainTable (srB);
        #ifdef KAHOL_TEST_BROWSER_CYCLE_LATENCY
         cycLen[0] = 128 * oversampleFactor; cycLen[1] = cycLen[2] = 128;
@@ -954,7 +957,7 @@ public:
         slapPhase = tremPhase = 0; slapCur = echoCur = -1.0f;
         cry.reset(); for (auto& st : phaseAp) st.reset(); for (auto& st : vibeAp) st.reset();
         cryPhase = phasePhase = vibePhase = 0; cryPosCur = 0.5f; phaseLast = 0; vibeLamp = 0.5f;
-        octa.reset();
+        octa.reset(); openDrive.clear();
         inPeak = outPeak = 0;
     }
 
@@ -1057,11 +1060,15 @@ public:
             // DUO
             if (mDuo > 0.0f)
             {
-                float y = clampf ((float) duoPre.tick (x) * fDuoDrv, -1.0f, 1.0f);
-                const float cm = knee (y, kPedal.duoD, kPedal.duoP, kPedal.duoA);
-                y = bDuoOpen > 0.0f ? lerp (cm, knee (y, kPedal.openD, kPedal.openP, kPedal.openA), bDuoOpen) : cm;
-                y = (float) duoFix.tick (qDuoTone.tick (duoPost.tick (y))) * fDuoOut;
-                x += mDuo * (y - x);
+                // MID is a shaped curve, OPEN the simulated circuit; both run only while the switch glides between them
+                float mid = 0.0f, open = 0.0f;
+                if (bDuoOpen < 1.0f)
+                {
+                    mid = knee (clampf ((float) duoPre.tick (x) * fDuoDrv, -1.0f, 1.0f), kPedal.duoD, kPedal.duoP, kPedal.duoA);
+                    mid = (float) duoFix.tick (qDuoTone.tick (duoPost.tick (mid))) * fDuoOut;
+                }
+                if (bDuoOpen > 0.0f) open = openDrive.tick (x) * fOpenOut;
+                x += mDuo * (lerp (mid, open, bDuoOpen) - x);
             }
             break;
 
@@ -1393,6 +1400,8 @@ private:
         {  0.46f,  0.01f, -0.35f, -0.58f, -0.71f, -0.77f }    // DARK STACK
     };
     static constexpr float kTouchStackLeadDb[6] = { -0.57f, -0.91f, -1.06f, -0.96f, -0.74f, -0.49f };   // added while STACK is in LEAD
+    // Volts of the OPEN circuit to engine level, over GAIN 0 to 10 in steps of 2 (dev/render/open_drive.cpp prints it).
+    static constexpr float kOpenLevelDb[6] = { -24.66f, -24.33f, -24.40f, -25.06f, -26.57f, -28.87f };
     static float edgeComp (float gain) noexcept
     {
         static const float db[6] = { 0.13f, 0.45f, 1.17f, 2.30f, 3.49f, 4.40f };
@@ -1544,17 +1553,28 @@ private:
         }
 
         // DUO
-        mDuo = b[duoOn]; bDuoOpen = b[duoOpen];
         {
-            const float o = b[duoOpen], g = p[duoGain], t = p[duoTone];
-            const float d = lerp (expo (3.0f, 110.0f, g), expo (1.5f, 30.0f, g), o);
-            fDuoDrv = d;
-            fDuoOut = lerp (1.256f, 1.045f, o) * std::pow (d, -0.59f) * fromDb (lerp (-14.0f, 10.0f, p[duoLevel]));
-            const float f = lerp (720.0f, 220.0f, o);
-            duoPre.set (Biquad::LS, sr, f, 0.0, lerp (-14.0f, -6.0f, o));
-            duoPost.set (Biquad::LS, sr, f, 0.0, lerp (9.0f, 5.0f, o));
-            qDuoTone.set (Biquad::LP, sr, lerp (expo (900.0f, 5200.0f, t), expo (1500.0f, 9000.0f, t), o), -3.0);
-            if (first) duoFix.set (Biquad::LP, sr, 6000.0, -3.0);
+            const bool wasOpen = mDuo > 0.0f && bDuoOpen > 0.0f, wasMid = mDuo > 0.0f && bDuoOpen < 1.0f;
+            mDuo = b[duoOn]; bDuoOpen = b[duoOpen];
+            const float g = p[duoGain], t = p[duoTone], level = fromDb (lerp (-14.0f, 10.0f, p[duoLevel]));
+            if (mDuo > 0.0f && bDuoOpen < 1.0f)
+            {
+                if (! wasMid && ! first) for (auto* q : { &duoPre, &duoPost, &qDuoTone, &duoFix }) q->reset();
+                fDuoDrv = expo (3.0f, 110.0f, g);
+                fDuoOut = 1.256f * std::pow (fDuoDrv, -0.59f) * level;
+                qDuoTone.set (Biquad::LP, sr, expo (900.0f, 5200.0f, t), -3.0);
+            }
+            if (mDuo > 0.0f && bDuoOpen > 0.0f)
+            {
+                if (! wasOpen && ! first) openDrive.clear();
+                openDrive.set (g, t);
+                fOpenOut = fromDb (gainTable (kOpenLevelDb, g)) * level;
+            }
+            if (first)
+            {
+                duoPre.set (Biquad::LS, sr, 720.0, 0.0, -14.0); duoPost.set (Biquad::LS, sr, 720.0, 0.0, 9.0);
+                duoFix.set (Biquad::LP, sr, 6000.0, -3.0);
+            }
         }
 
         // SLAP
@@ -1795,7 +1815,8 @@ private:
     float mLift = 0, bLiftGrit = 0, fLiftG = 1, fLiftOut = 1;
     float mSweep = 0, fSweepBase = 170, fSweepDepth = 4000, fSweepQ = 12, fSweepSens = 10, fSweepOut = 1;
     float mAmber = 0, fAmberDrv = 1, fAmberOut = 1;
-    float mDuo = 0, bDuoOpen = 0, fDuoDrv = 1, fDuoOut = 1;
+    float mDuo = 0, bDuoOpen = 0, fDuoDrv = 1, fDuoOut = 1, fOpenOut = 1;
+    OpenDrive openDrive;
     float mSlap = 0, fSlapTime = .1f, fSlapFb = 0, fSlapWet = 0;
     Octaver octa;
     float mOcta = 0, fOctaSub = 0, fOctaUp = 0, fOctaDry = 1;
@@ -1852,14 +1873,14 @@ inline const std::vector<Preset>& presets()
         { "Glass Breakup", Glass, { { glassVol, .935f }, { glassBass, .42f }, { glassTreble, .5f }, { liftLevel, .451f }, { springMix, .25f }, { ampLevel, .363f } }, { { liftOn, true } } },
         { "Lift Push", Head, { { headGain, .8f }, { headMid, .55f }, { springMix, .2f }, { liftLevel, .7f }, { ampLevel, .237f } }, { { liftOn, true }, { liftGrit, true }, { headBoost, true } } },
         { "Amber Touch", Glass, { { amberGain, .75f }, { glassVol, .75f }, { springMix, .28f }, { ampLevel, .492f } }, { { amberOn, true } } },
-        { "Open Drive", Head, { { duoGain, .848f }, { headGain, .732f }, { duoTone, .55f }, { springMix, .2f }, { ampLevel, .515f } }, { { duoOn, true }, { duoOpen, true } } },
+        { "Open Drive", Head, { { duoGain, .2f }, { headGain, .732f }, { duoTone, .55f }, { duoLevel, .52f }, { springMix, .2f }, { ampLevel, .515f } }, { { duoOn, true }, { duoOpen, true } } },
         { "Tremolo Clean", Glass, { { glassVol, .45f }, { glassBass, .4f }, { glassTreble, .5f }, { tremSpeed, .45f }, { tremDepth, .8f }, { ampLevel, .6f } }, { { tremOn, true }, { springOn, false } } },
         // Ori's own sounds, made the factory standard
         { "Big and Dirty Lead", Stack, { { stackGain, 0.550f }, { stackMid, 0.680f }, { stackTreble, 0.500f }, { stackPres, 0.450f }, { cabPos, 0.450f }, { echoTime, 0.623f }, { echoFb, 0.453f }, { echoMix, 0.160f }, { roomMix, 0.189f }, { roomDecay, 0.300f } },
             { { liftOn, true }, { liftGrit, true }, { amberOn, true }, { duoOn, true }, { stackLead, true }, { compOn, true }, { springOn, false }, { echoOn, true }, { echoPing, true }, { roomOn, true } } },
         { "Low Gain Lead", Head, { { amberGain, 0.400f }, { duoGain, 0.350f }, { duoTone, 0.550f }, { headGain, 0.600f }, { headMid, 0.620f }, { headMaster, 0.600f }, { ampLevel, 0.330f }, { cabPos, 0.450f }, { echoTime, 0.620f }, { echoMix, 0.220f } },
             { { liftOn, true }, { liftGrit, true }, { amberOn, true }, { duoOn, true }, { headBoost, true }, { compOn, true }, { echoOn, true }, { roomOn, true } } },
-        { "Classic Rock Lead", Stack, { { stackGain, 0.597f }, { stackBass, 0.606f }, { stackMid, 0.600f }, { stackTreble, 0.599f }, { stackPres, 0.550f }, { roomMix, 0.265f }, { roomDecay, 0.450f } },
+        { "Classic Rock Lead", Stack, { { stackGain, 0.597f }, { stackBass, 0.606f }, { stackMid, 0.600f }, { stackTreble, 0.599f }, { stackPres, 0.550f }, { duoGain, 0.000f }, { duoLevel, 0.652f }, { roomMix, 0.265f }, { roomDecay, 0.450f } },
             { { liftOn, true }, { amberOn, true }, { duoOn, true }, { duoOpen, true }, { compOn, true }, { roomOn, true } } },
         { "TRI Clean", Trio, { { glassVol, 0.430f }, { glassBass, 0.412f }, { glassTreble, 0.644f }, { headGain, 0.222f }, { headBass, 0.377f }, { headMid, 0.459f }, { headTreble, 0.631f }, { headMaster, 0.911f }, { edgeGain, 0.276f }, { edgeBass, 0.318f }, { edgeMid, 0.286f }, { edgeTreble, 0.583f }, { edgePres, 0.298f }, { edgeMaster, 0.719f }, { trioGlass, 0.485f }, { trioHead, 0.739f }, { trioEdge, 0.479f }, { springMix, 0.320f }, { roomDecay, 0.182f } },
             { { liftOn, true }, { glassBright, false }, { headBright, true }, { compOn, true }, { roomOn, true } } },
