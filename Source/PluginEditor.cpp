@@ -29,7 +29,7 @@ public:
         : processor (p), state (p.apvts), look (lk),
           inKnob (state, inGain, Knob::Text::beside, 10.0f, 14.0f), gateKnob (state, inGate, Knob::Text::beside, 10.0f, 14.0f), outKnob (state, outMaster, Knob::Text::beside, 10.0f, 14.0f),
           meter (pal), tuner (pal), match (pal), guide (pal),
-          pedals (state, pedalDefs(), true, pal), effects (state, effectDefs(), false, pal), addBtn (pal), tray (pal),
+          pedals (state, pedalDefs(), true, pal), effects (state, effectDefs(), false, pal), addBtn (pal), flow (pal), tray (pal),
           cab (state, pal), distance (pal),
           ampAttachment (*state.getParameter ("amp_sel"), [this] (float v) { showAmp (juce::roundToInt (v)); })
     {
@@ -171,6 +171,8 @@ public:
         };
         addAndMakeVisible (irBox);
 
+        pedals.onMove = effects.onMove = [this] { routeFlow(); };
+        addAndMakeVisible (flow);
         addChildComponent (tray);
         addChildComponent (toast);
         guide.toFront (false);
@@ -420,6 +422,7 @@ public:
         const bool touched = mouse != lastMouse && getLocalBounds().contains (mouse);
         lastMouse = mouse;
         awake = in > 0.005f || touched ? 4.0f : juce::jmax (0.0f, awake - dt);
+        heard = in > 0.005f ? 1.0f : juce::jmax (0.0f, heard - dt);
         drawingTime += dt;
         if (++drawingTick % 2 == 0)
         {
@@ -427,6 +430,7 @@ public:
             const float step = drawingTime * juce::jmin (1.0f, awake);   // the last second slows down
             pedals.follow (step);
             effects.follow (step);
+            flow.follow (heard > 0.0f || pedals.isDragging() || effects.isDragging(), drawingTime);   // with the drawings, in the same repaint
             drawingTime = 0.0f;
         }
     }
@@ -507,10 +511,11 @@ public:
         tuner.setBounds (strip);
         match.setBounds (strip);
         guide.setBounds (getLocalBounds());
+        flow.setBounds (getLocalBounds());
         tray.setBounds (getLocalBounds());
 
         constexpr int s = CardRow::spill;
-        pedals.setBounds (left - s, pedalsRow - s, width - 56 + 2 * s, pedalsHeight + 2 * s);
+        pedals.setBounds (left - s, pedalsRow - s, width - 46 - CardRow::gap + 2 * s, pedalsHeight + 2 * s);
         effects.setBounds (left - s, effectsRow - s, width + 2 * s, effectsHeight + 2 * s);
         placeAddButton();
 
@@ -523,9 +528,19 @@ public:
         loadIr.setBounds (area.getRight() - 76, area.getY() + 252, 76, 34);
         irBox.setBounds (area.getX(), area.getY() + 252, area.getWidth() - 84, 34);
         toast.setCentrePosition (getWidth() / 2, 846);
+        routeFlow();
     }
 
 private:
+    // The cable goes where the cards stand, in the colour of the amp.
+    void routeFlow()
+    {
+        using namespace grid;
+        const auto& amp = ampDef (shown);
+        flow.setRoute (pedals.standing(), effects.standing(), { left, ampRow + tabsHeight + 8, faceWidth, ampHeight - tabsHeight - 8 }, cabArea(),
+                       juce::Colour (pal.side || amp.darkSide ? amp.light : pal.bg.getBrightness() < 0.5f ? juce::Colour (amp.top).brighter (0.5f).getARGB() : amp.top));
+    }
+
     juce::Font logoFont() const { return displayFont (pal.side ? 44.0f : 33.0f, pal.side, true); }
     juce::Rectangle<int> logoArea() const { return { grid::left, grid::headerRow, (int) std::ceil (textWidth (logoFont(), "KAHOL")), grid::headerHeight }; }
     static juce::Rectangle<int> cabArea() { return { grid::right - grid::cabWidth, grid::ampRow, grid::cabWidth, grid::ampHeight }; }
@@ -585,7 +600,7 @@ private:
 
     void placeAddButton()
     {
-        const int x = pedals.order().isEmpty() ? grid::left : pedals.getX() + pedals.cardsRight() + 10;
+        const int x = pedals.order().isEmpty() ? grid::left : pedals.getX() + pedals.cardsRight() + CardRow::gap;
         addBtn.setBounds (x, grid::pedalsRow, grid::right - x, grid::pedalsHeight);
     }
 
@@ -946,6 +961,7 @@ private:
         meter.light = juce::Colour (amp.light);
         distance.colour = pal.side || amp.darkSide ? juce::Colour (amp.light) : juce::Colour (amp.top);
         distance.repaint();
+        routeFlow();
     }
 
     // Shows the front of one amp. Changing amp fades the new one in instead of cutting to it.
@@ -1040,6 +1056,7 @@ private:
     GuidePanel guide;
     CardRow pedals, effects;
     AddButton addBtn;
+    SignalFlow flow;
     Tray tray;
     CabView cab;
     Fader distance;
@@ -1056,7 +1073,7 @@ private:
     juce::ParameterAttachment ampAttachment;
     static constexpr int matchListen = ticksPerSecond * 5, matchHold = ticksPerSecond * 3;
     int shown = 0, themeMode = -1, tunerTick = 0, matchTicks = -1, noticeTicks = 0;
-    float playing = 0.22f, awake = 4.0f, drawingTime = 0.0f;   // awake: seconds until the drawings rest
+    float playing = 0.22f, awake = 4.0f, heard = 0.0f, drawingTime = 0.0f;   // awake: seconds until the drawings rest; heard: until the light in the cable goes out
     int drawingTick = 0;
     juce::Point<int> lastMouse;
     double lastTick = juce::Time::getMillisecondCounterHiRes();
