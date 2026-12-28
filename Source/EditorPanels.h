@@ -4,6 +4,7 @@
 #include "EditorControls.h"
 #include "PedalArt.h"
 #include "SignalFlow.h"
+#include "StillPicture.h"
 
 namespace kahol_ui
 {
@@ -71,6 +72,7 @@ public:
         }
         footswitch.onStateChange = [this] { restyle(); };
         addAndMakeVisible (footswitch);
+        for (auto* child : getChildren()) StillPicture::set (*child, true);   // the drawing moves under them
         setTitle (d.name);
         setRepaintsOnMouseActivity (false);
         restyle();
@@ -118,6 +120,7 @@ public:
         for (size_t i = 0; i < def.knobs.size(); ++i) now.k[i] = knobValues[i]->load();
         for (size_t i = 0; i < def.switches.size(); ++i) now.s[i] = switchValues[i]->load() > 0.5f;
         const float step = isOn() ? dt * (pedal ? pedalart::pedalTurns (def.id, now) : pedalart::effectTurns (def.id, now)) : 0.0f;
+        StillPicture::set (*this, step <= 0.0f);   // a card at rest is a picture
         if (now == settings && step <= 0.0f && ! art.path.isEmpty()) return;
         settings = now;
         turn += step;
@@ -626,6 +629,7 @@ public:
         for (int b : d.switches) addAndMakeVisible (*switches.add (new Switch (s, b, true, PillStyle())));
         level.setDialSize (66);
         addAndMakeVisible (level);
+        for (auto* child : getChildren()) StillPicture::set (*child, true);   // the light moves under them
         restyle();
     }
 
@@ -668,12 +672,13 @@ public:
         const auto r = getLocalBounds().toFloat();
         const float w = r.getWidth();
         const float scale = juce::jlimit (0.5f, 4.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
-        if (layers[0].isNull() || std::abs (scale - layerScale) > 0.001f) drawLayers (scale);
+        const auto past = pastPixel (*this, scale);
+        if (layers[0].isNull() || std::abs (scale - layerScale) > 0.0001f || past != layerPast) drawLayers (scale, past);
         const float strength[3] = { 1.0f, warmth * (0.25f + 0.6f * glow), warmth * (0.35f + 0.65f * glow) };
         for (size_t i = 0; i < layers.size(); ++i)
         {
             g.setOpacity (juce::jlimit (0.0f, 1.0f, strength[i]));
-            g.drawImageTransformed (layers[i], juce::AffineTransform::scale (1.0f / layerScale));
+            g.drawImageTransformed (layers[i], fromPixels (layerPast, layerScale));
         }
 
         g.setColour (pal.side ? juce::Colour (0xfffff6f0) : juce::Colours::white);
@@ -709,9 +714,9 @@ public:
 private:
     // The ground, and the two layers of light at full strength: the glow, and the slats it falls through. Each is drawn once, at the size
     // of the screen's own pixels, so following the guitar only means laying three pictures over each other.
-    void drawLayers (float scale)
+    void drawLayers (float scale, juce::Point<float> past)
     {
-        layerScale = scale;
+        layerScale = scale; layerPast = past;
         const auto r = getLocalBounds().toFloat();
         const float w = r.getWidth(), h = r.getHeight();
         const juce::Colour light (def.light);
@@ -726,9 +731,9 @@ private:
         };
         auto draw = [&] (juce::Image& image, auto&& content)
         {
-            image = juce::Image (juce::Image::ARGB, (int) std::ceil (w * scale), (int) std::ceil (h * scale), true);
+            image = juce::Image (juce::Image::ARGB, (int) std::ceil (w * scale + past.x), (int) std::ceil (h * scale + past.y), true);
             juce::Graphics g (image);
-            g.addTransform (juce::AffineTransform::scale (scale));
+            g.addTransform (juce::AffineTransform::scale (scale).translated (past));
             g.reduceClipRegion (shape);
             content (g);
         };
@@ -761,6 +766,7 @@ private:
     Knob level;
     std::array<juce::Image, 3> layers;
     float layerScale = 1.0f;
+    juce::Point<float> layerPast;
     float warmth = 0.5f, glow = 0.3f;
     bool mixer = false;
 };
