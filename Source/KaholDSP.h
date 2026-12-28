@@ -843,20 +843,20 @@ KAHOL_TUNABLE Voicing kVox[kNumVox] = {
     { 48, 2400, 0,  5.0f, 1.5f, 1.5f, 600, .6f,  -4,  95, 650, 3600, 2.2f, 4, .3f, 4.70f, .2774f, 1.581f,   68, .8f, 112, 0.5f, 350, -1.5f, 2600, 2, 5000 },
     { 76, 2200, 3, 12.0f, 1.5f, 1.5f, 550, .6f,  -5, 120, 750, 3000, 2.2f, 3, .5f, 1.9f, .7311f, 1.265f,   85, 1.0f, 125, 2.5f, 450, -2, 2900, 4, 4700 },
     { 70, 1800, 4,  3.0f, 2, 1.5f, 650, .6f,  -4, 110, 800, 3200, 2.3f, 3, .5f, 1.0f, 1.2f, 1.265f,   82, 1.15f, 118, 4.5f, 420, -3, 2700, 3.0f, 4700,
-      900, 110, 7500, 0.5f, 5.0f, 1.5f, 2.0f, 40, 5500, 6.0f, 3.0f, 3, 1.5f },
+      900, 110, 7500, 0.5f, 5.0f, 1.5f, 2.0f, 40, 6500, 9.0f, 3.0f, 3, 1.5f },
     // RAZOR: tight and fast, with aggressive upper mids and only a light scoop. A mid push and a high coupling cut ahead of the gain stages
     // keep the lows from flubbing; harder power stage, little sag.
     { 95, 2400, 6,  3.5f, 2, 1.3f, 500, .7f, -2.5f, 100, 750, 3500, 2.0f, 4, .25f, 1.0f, 1.2f, 1.265f,   90, 1.2f, 105, 4.0f, 450, -3.5f, 2900, 3.5f, 5200,
-      1000, 160, 8000, 0.6f, 6.0f, 1.5f, 1.5f, 80, 6500, 4.0f, 3.5f, 1.5f, 1.3f },
+      1000, 160, 10000, 0.6f, 6.0f, 1.5f, 1.5f, 80, 10000, 4.0f, 3.5f, 1.5f, 1.3f },
     // IRON: more gain, a deep mid scoop and a loose, heavy low end with more sag.
     { 60, 2000, 2,  3.0f, 2, 1.6f, 500, .55f, -7, 90, 650, 3000, 2.4f, 3, .45f, 1.0f, 1.2f, 1.265f,   78, 1.25f, 95, 5.5f, 400, -3.5f, 2500, 3.0f, 4500,
-      800, 90, 7000, 0.7f, 7.0f, 1.5f, 1.7f, 80, 5500, 6.0f, 4.0f, 1.5f, 1.4f },
+      800, 90, 9000, 0.7f, 7.0f, 1.5f, 1.7f, 80, 9000, 6.0f, 4.0f, 1.5f, 1.4f },
     // VELVET: a singing lead amp. Mid-forward, rounder top, soft power stage with lots of sag, so the notes bloom and hold.
     { 80, 1600, 6,  3.0f, 2, 1.4f, 600, .6f, -1.5f, 120, 900, 2800, 2.0f, 2, .6f, 1.0f, 1.2f, 1.265f,   85, 1.0f, 110, 3.0f, 450, -2, 2400, 2.0f, 4200,
-      850, 120, 5500, 0.5f, 5.0f, 1.5f, 1.5f, 70, 4800, 3.0f, 4.0f, 1.5f, 1.4f },
+      850, 120, 7500, 0.5f, 5.0f, 1.5f, 1.5f, 70, 7500, 3.0f, 4.0f, 1.5f, 1.4f },
     // the Dark Side's STACK: STACK's own circuit and cabinet, a slightly higher coupling cut ahead of the gain stages and a hotter third stage
     { 70, 1800, 4,  3.0f, 2, 1.5f, 650, .6f,  -4, 110, 800, 3200, 2.3f, 3, .5f, 1.0f, 1.2f, 1.265f,   82, 1.15f, 118, 4.5f, 420, -3, 2700, 3.0f, 4700,
-      900, 130, 7500, 0.5f, 5.0f, 1.5f, 1.6f, 75, 5500, 7.5f, 3.0f, 1.5f, 1.4f }
+      900, 130, 9500, 0.5f, 5.0f, 1.5f, 1.6f, 75, 9500, 7.5f, 3.0f, 1.5f, 1.4f }
 };
 
 // Touch and headroom of each circuit. These make the amps follow the pick: a high-headroom feel where light playing already
@@ -873,10 +873,10 @@ KAHOL_TUNABLE Voicing kVox[kNumVox] = {
 //                 at the same level, 0 lets lighter playing also be quieter, as on a high-gain amp turned down on the guitar).
 struct Touch { float emphDb, emphF, even, bias, biasRel, head, p2, sagK, touchK, touchDb, touchComp; };
 KAHOL_TUNABLE Touch kTouch[kNumVox] = {
-    { 5.0f, 320, 0.10f, 0.45f, 0.060f, 1.30f, 2.0f, 0.65f, 0.25f, -4.0f, 1.0f },   // GLASS
-    { 5.0f, 300, 0.10f, 0.45f, 0.070f, 1.30f, 2.5f, 0.70f, 0.25f, -4.0f, 1.0f },   // HEAD
-    { 4.0f, 300, 0.08f, 0.40f, 0.070f, 1.20f, 2.0f, 0.70f, 0.35f, -6.0f, 0.8f },   // EDGE
-    { 3.0f, 280, 0.05f, 0.35f, 0.080f, 1.15f, 2.5f, 0.75f, 0.40f, -7.0f, 0.4f },   // STACK
+    { 5.0f, 320, 0.13f, 0.45f, 0.060f, 1.30f, 2.0f, 0.65f, 0.25f, -4.0f, 1.0f },   // GLASS
+    { 5.0f, 300, 0.13f, 0.45f, 0.070f, 1.30f, 2.5f, 0.70f, 0.25f, -4.0f, 1.0f },   // HEAD
+    { 4.0f, 300, 0.12f, 0.40f, 0.070f, 1.20f, 2.0f, 0.70f, 0.35f, -6.0f, 0.8f },   // EDGE
+    { 3.0f, 280, 0.09f, 0.35f, 0.080f, 1.15f, 2.5f, 0.75f, 0.40f, -7.0f, 0.4f },   // STACK
     { 2.0f, 260, 0.03f, 0.30f, 0.050f, 1.10f, 3.0f, 0.80f, 0.40f, -7.0f, 0.3f },   // RAZOR
     { 2.5f, 260, 0.04f, 0.30f, 0.090f, 1.15f, 2.5f, 0.80f, 0.40f, -7.0f, 0.3f },   // IRON
     { 3.0f, 280, 0.06f, 0.35f, 0.100f, 1.20f, 2.0f, 0.80f, 0.35f, -5.0f, 0.6f },   // VELVET
@@ -887,13 +887,14 @@ KAHOL_TUNABLE Touch kTouch[kNumVox] = {
 //  gainDb:        extra drive into the second stage, on top of the voicing
 //  tightF:        cut after the last gain stage. It takes out the rumble two notes make between them; the real lows come from the body path
 //  bodyF, bodyG, body: the lows of the first stage, driven gently on their own (bodyG) and added back (body)
+//  airDb:         top end of the power stage, so the detail the gain stages make is heard. A real high-gain head measured this much brighter
 //  clean:         the note as it was before the driven stages, mixed under the distortion. It carries the pick and the single notes of a chord
-struct Clear { float gainDb, tightF, bodyF, bodyG, body, clean; };
+struct Clear { float gainDb, tightF, bodyF, bodyG, body, clean, airDb; };
 KAHOL_TUNABLE Clear kClear[4] = {
-    { 6.0f,  95, 115, 2.0f, 0.70f, 0.55f },   // RAZOR
-    { 5.0f,  80, 105, 2.5f, 1.00f, 0.60f },   // IRON
-    { 5.0f,  90, 120, 2.0f, 0.70f, 0.60f },   // VELVET
-    { 6.0f,  90, 110, 2.0f, 0.75f, 0.55f }    // DARK STACK
+    { 5.0f,  95, 100, 3.0f, 1.40f, 0.55f, 3.0f },   // RAZOR
+    { 4.0f,  80, 105, 2.5f, 1.00f, 0.60f, 3.0f },   // IRON
+    { 4.0f,  90, 105, 3.0f, 1.50f, 0.60f, 2.5f },   // VELVET
+    { 5.0f,  90,  95, 3.0f, 1.80f, 0.55f, 3.0f }    // DARK STACK
 };
 
 // One gain stage with grid conduction and the triode curve. x is the stage input, bias the follower state.
@@ -1247,7 +1248,7 @@ private:
         return table;
     }
     // STACK: gain law of the first stage, and the level taken back as the stages saturate (fitted so loudness stays put)
-    static constexpr float kStackGainK = 1.38f, kStackBright = 4.0f, kStackDeep = 5.5f, kStackTightHp = 130.0f;
+    static constexpr float kStackGainK = 1.62f, kStackBright = 4.0f, kStackDeep = 5.5f, kStackTightHp = 130.0f;
     static float gainTable (const float* db, float gain) noexcept
     {
         const float pos = clampf (gain, 0.0f, 1.0f) * 5.0f; const int i = std::min ((int) pos, 4); const float t = pos - (float) i;
@@ -1266,24 +1267,24 @@ private:
    #else
     static constexpr HiGainCtl kHiGain[4] = {
    #endif
-        { razorGain,  razorBass,  razorMid,  razorTreble,  razorPres,  razorMaster,  razorTight, razorBright, 1.40f, { -5.12f, -8.18f, -10.12f, -11.24f, -11.84f, -12.14f },  0.01f },
-        { ironGain,   ironBass,   ironMid,   ironTreble,   ironPres,   ironMaster,   ironScoop,  ironDeep,    1.50f, { -6.28f, -8.46f, -9.68f, -10.30f, -10.59f, -10.73f },  1.11f },
-        { velvetGain, velvetBass, velvetMid, velvetTreble, velvetPres, velvetMaster, velvetLong, velvetWarm,  1.30f, { -1.31f, -4.18f, -6.20f, -7.54f, -8.36f, -8.83f }, -2.00f },
-        { hstackGain, hstackBass, hstackMid, hstackTreble, hstackPres, hstackMaster, hstackTight, hstackBright, 1.45f, { -6.62f, -8.84f, -10.13f, -10.79f, -11.09f, -11.21f },  0.02f }
+        { razorGain,  razorBass,  razorMid,  razorTreble,  razorPres,  razorMaster,  razorTight, razorBright, 1.80f, { -5.12f, -8.18f, -10.12f, -11.24f, -11.84f, -12.14f },  0.01f },
+        { ironGain,   ironBass,   ironMid,   ironTreble,   ironPres,   ironMaster,   ironScoop,  ironDeep,    1.85f, { -6.28f, -8.46f, -9.68f, -10.30f, -10.59f, -10.73f },  1.11f },
+        { velvetGain, velvetBass, velvetMid, velvetTreble, velvetPres, velvetMaster, velvetLong, velvetWarm,  1.70f, { -1.31f, -4.18f, -6.20f, -7.54f, -8.36f, -8.83f }, -2.00f },
+        { hstackGain, hstackBass, hstackMid, hstackTreble, hstackPres, hstackMaster, hstackTight, hstackBright, 1.85f, { -6.62f, -8.84f, -10.13f, -10.79f, -11.09f, -11.21f },  0.02f }
     };
     // Level given back after the touch and headroom changes (kTouch), over GAIN 0 to 10 in steps of 2, so every amp and every saved
     // sound plays at the loudness it had before. Measured with the plucked riff at -8 dBFS peak (dev/render/dynamics.cpp has the riff).
     static constexpr float kTouchLevelDb[kNumVox][6] = {
-        {  0.03f,  0.05f, -0.02f, -0.20f, -0.22f,  0.79f },   // GLASS
-        {  0.03f,  0.04f, -0.06f, -0.32f, -0.68f, -0.66f },   // HEAD
-        {  0.53f,  0.66f,  0.69f,  0.48f, -0.00f, -0.61f },   // EDGE
-        {  1.38f,  1.44f,  1.32f,  0.96f,  0.49f,  0.03f },   // STACK
-        { -1.76f, -0.70f, -0.25f, -0.11f, -0.11f, -0.12f },   // RAZOR
-        { -0.67f, -0.26f, -0.23f, -0.31f, -0.36f, -0.38f },   // IRON
-        { -3.81f, -2.71f, -2.15f, -1.89f, -1.78f, -1.76f },   // VELVET
-        { -1.04f, -0.48f, -0.32f, -0.31f, -0.33f, -0.33f }    // DARK STACK
+        {  0.03f,  0.05f, -0.02f, -0.20f, -0.23f,  0.72f },   // GLASS
+        {  0.03f,  0.04f, -0.06f, -0.31f, -0.68f, -0.72f },   // HEAD
+        {  0.53f,  0.67f,  0.57f,  0.25f, -0.10f, -0.08f },   // EDGE
+        {  1.29f,  0.64f,  0.13f, -0.29f, -0.55f, -0.67f },   // STACK
+        { -2.48f, -1.76f, -1.40f, -1.23f, -1.16f, -1.11f },   // RAZOR
+        { -0.48f, -0.25f, -0.23f, -0.26f, -0.26f, -0.23f },   // IRON
+        { -4.20f, -3.38f, -2.89f, -2.60f, -2.40f, -2.29f },   // VELVET
+        { -1.81f, -1.46f, -1.30f, -1.23f, -1.20f, -1.15f }    // DARK STACK
     };
-    static constexpr float kTouchStackLeadDb[6] = { -0.81f, -1.36f, -1.67f, -1.61f, -1.34f, -1.00f };   // added while STACK is in LEAD
+    static constexpr float kTouchStackLeadDb[6] = { -2.38f, -1.75f, -1.19f, -0.72f, -0.47f, -0.38f };   // added while STACK is in LEAD
     static float edgeComp (float gain) noexcept
     {
         static const float db[6] = { 0.13f, 0.45f, 1.17f, 2.30f, 3.49f, 4.40f };
@@ -1508,7 +1509,7 @@ private:
                 s.g2 = V.g2 * std::pow (10.0f, c.gainK * v) * fromDb (kClear[a - 4].gainDb);
                 s.lead = 1.0f;
                 bassDb = (p[c.bass] - 0.5f) * 22.0f; midDb = (p[c.mid] - 0.5f) * 18.0f; trebDb = (p[c.treb] - 0.5f) * 22.0f;
-                presDb = (p[c.pres] - 0.5f) * 16.0f;
+                presDb = (p[c.pres] - 0.5f) * 16.0f + kClear[a - 4].airDb;
                 const float compDb = gainTable (c.compDb, v) + c.sw1Db * s1;
                 if (a == voxOf (Razor))
                 {
@@ -1545,7 +1546,7 @@ private:
             else
             {
                 const float v = p[edgeGain], th = b[edgeThick]; gv = v;
-                pre = 0.13f * std::pow (10.0f, 1.5f * v); pow = 0.4f * std::pow (10.0f, p[edgeMaster]);
+                pre = 0.13f * std::pow (10.0f, 1.45f * v + 0.25f * v * v); pow = 0.4f * std::pow (10.0f, p[edgeMaster]);
                 brightDb = b[edgeBright] * 5.0f * (1.0f - 0.6f * v);
                 bassDb = (p[edgeBass] - 0.5f) * 22.0f; midDb = (p[edgeMid] - 0.5f) * 18.0f; trebDb = (p[edgeTreble] - 0.5f) * 22.0f;
                 scoopDb = lerp (V.scoopDb, -1.0f, th); midF = lerp (V.midF, 620.0f, th); deepDb = th * 2.0f;
