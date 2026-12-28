@@ -3,6 +3,7 @@
 
 #include "EditorControls.h"
 #include "PedalArt.h"
+#include "SignalFlow.h"
 
 namespace kahol_ui
 {
@@ -49,9 +50,11 @@ class Card final : public juce::Component
 {
 public:
     Card (APVTS& s, const CardDef& d, bool isPedal, const Palette& p)
-        : def (d), pedal (isPedal), state (s), pal (p), footswitch (s, d.on, p, juce::Colour (d.glow)),
+        : def (d), pedal (isPedal), pal (p), footswitch (s, d.on, p, juce::Colour (d.glow)),
           main (s, d.knobs.front(), Knob::Text::below, 10.0f, 15.0f)
     {
+        for (size_t i = 0; i < d.knobs.size(); ++i) knobValues[i] = s.getRawParameterValue (KaholProcessor::paramId (kFloats[d.knobs[i]].key));
+        for (size_t i = 0; i < d.switches.size(); ++i) switchValues[i] = s.getRawParameterValue (KaholProcessor::paramId (kBools[d.switches[i]].key));
         addAndMakeVisible (main);
         for (size_t i = 1; i < d.knobs.size(); ++i)
         {
@@ -107,12 +110,12 @@ public:
         if (auto* row = getParentComponent()) row->repaint();   // the shadow lies on the row
     }
 
-    // Keeps the drawing with the settings, and moves it on while the block is on. dt in seconds.
+    // Keeps the drawing with the settings, and moves it on while the block is on. dt in seconds, 0 while the drawings rest.
     void follow (float dt)
     {
         pedalart::Settings now;
-        for (size_t i = 0; i < def.knobs.size(); ++i) now.k[i] = valueOf (state, kFloats[def.knobs[i]].key);
-        for (size_t i = 0; i < def.switches.size(); ++i) now.s[i] = valueOf (state, kBools[def.switches[i]].key) > 0.5f;
+        for (size_t i = 0; i < def.knobs.size(); ++i) now.k[i] = knobValues[i]->load();
+        for (size_t i = 0; i < def.switches.size(); ++i) now.s[i] = switchValues[i]->load() > 0.5f;
         const float step = isOn() ? dt * (pedal ? pedalart::pedalTurns (def.id, now) : pedalart::effectTurns (def.id, now)) : 0.0f;
         if (now == settings && step <= 0.0f && ! art.path.isEmpty()) return;
         settings = now;
@@ -206,7 +209,8 @@ private:
         for (auto* s : switches) { s->setBounds (x, getHeight() - 40, s->idealWidth(), 26); x += s->idealWidth() + 5; }
     }
 
-    APVTS& state;
+    std::array<std::atomic<float>*, 4> knobValues {};
+    std::array<std::atomic<float>*, 3> switchValues {};
     const Palette& pal;
     Footswitch footswitch;
     Knob main;
@@ -241,9 +245,9 @@ public:
 
     std::function<void (const juce::Array<int>&)> onReorder;   // the cards that show, by id, in their new order
     std::function<void (int)> onRemove;                         // only for a row that cards can leave
-    std::function<void()> onSwipe;
+    std::function<void()> onMove;                               // the cards stand somewhere else than before
 
-    static constexpr int gap = 10, spill = 12;   // spill: room around the cards for their shadows
+    static constexpr int gap = 12, spill = 12;   // spill: room around the cards for their shadows
 
     // The cards to show, by id, first to last.
     void show (const juce::Array<int>& order)
@@ -258,6 +262,17 @@ public:
     Card& card (int id) const { return *cards[id]; }
     int cardsRight() const { return spill + juce::jmin (viewWidth(), contentWidth()); }
     bool overflows() const { return contentWidth() > viewWidth(); }
+
+    // Where the cards stand now, in the coordinates of the parent.
+    SignalFlow::Row standing() const
+    {
+        SignalFlow::Row row;
+        for (int id : shown) row.cards.add (cards[id]->getBounds() + getPosition());
+        row.view = getBounds().reduced (spill);
+        if (lifted && grabbed != nullptr) row.held = grabbed->getBounds() + getPosition();
+        return row;
+    }
+    bool isDragging() const { return lifted; }
 
     void restyle() { for (auto* c : cards) c->restyle(); repaint(); }
     void follow (float dt) { for (int id : shown) cards[id]->follow (dt); }
@@ -327,6 +342,7 @@ public:
     }
 
 private:
+    void moved() { repaint(); if (onMove) onMove(); }
     int viewWidth() const { return getWidth() - 2 * spill; }
     float share() const
     {
@@ -352,7 +368,7 @@ private:
             c->setVisible (true);
         }
         if (glide) startTimerHz (60);
-        repaint();
+        moved();
     }
 
     void drag (Card& card, const juce::MouseEvent& e)
@@ -377,7 +393,7 @@ private:
         const int to = juce::jlimit (0, shown.size() - 1, juce::roundToInt (((float) (grabbed->getX() - spill) + scroll) / pitch()));
         const int from = shown.indexOf (grabbed->def.id);
         if (from != to) shown.move (from, to);
-        repaint();
+        moved();
     }
 
     void drop()
@@ -425,7 +441,7 @@ private:
             c->setTopLeftPosition (step == 0 ? home : c->getX() + step, spill);
             moving = true;
         }
-        if (moving) repaint();
+        if (moving) moved();
         else if (! lifted) stopTimer();
     }
 
@@ -630,7 +646,7 @@ public:
         w.text = juce::Colours::white;
         w.height = 34.0f; w.font = 11.0f; w.pad = 8.0f; w.radius = pal.side ? 2.0f : 17.0f; w.chipRadius = pal.side ? 1.0f : 14.0f;
         for (auto* s : switches) s->setStyle (w);
-        lights = {};
+        layers = {};
         resized(); repaint();
     }
 
@@ -641,7 +657,7 @@ public:
         if (mixer) { for (int k : def.knobs) heat += valueOf (state, kFloats[k].key) / (float) def.knobs.size(); }
         else heat = valueOf (state, kFloats[def.knobs.front()].key);
         const float next = (0.3f + 0.7f * heat);
-        if (std::abs (next - warmth) < 0.004f && std::abs (playing - glow) < 0.008f) return;
+        if (std::abs (next - warmth) < 0.004f && std::abs (playing - glow) < 0.015f) return;
         warmth = next; glow = playing;
         repaint();
     }
@@ -649,22 +665,15 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto r = getLocalBounds().toFloat();
-        const float w = r.getWidth(), h = r.getHeight();
-        juce::Path shape;
-        shape.addRoundedRectangle (r, pal.side ? 4.0f : 26.0f);
+        const float w = r.getWidth();
+        const float scale = juce::jlimit (0.5f, 4.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+        if (layers[0].isNull() || std::abs (scale - layerScale) > 0.001f) drawLayers (scale);
+        const float strength[3] = { 1.0f, warmth * (0.25f + 0.6f * glow), warmth * (0.35f + 0.65f * glow) };
+        for (size_t i = 0; i < layers.size(); ++i)
         {
-            const juce::Graphics::ScopedSaveState save (g);
-            g.reduceClipRegion (shape);
-            const float sx = 0.342f, sy = 0.94f, len = w * sx + h * sy;   // a gradient at 160 degrees
-            const auto c = r.getCentre();
-            g.setGradientFill (juce::ColourGradient (juce::Colour (def.top), c.x - sx * len * 0.5f, c.y - sy * len * 0.5f, juce::Colour (def.deep), c.x + sx * len * 0.5f, c.y + sy * len * 0.5f, false));
-            g.fillRect (r);
-
-            if (lights[0].isNull()) drawLights();
-            const float strength[2] = { warmth * (0.25f + 0.6f * glow), warmth * (0.35f + 0.65f * glow) };
-            for (int i = 0; i < 2; ++i) { g.setOpacity (juce::jlimit (0.0f, 1.0f, strength[i])); g.drawImage (lights[(size_t) i], r); }
+            g.setOpacity (juce::jlimit (0.0f, 1.0f, strength[i]));
+            g.drawImageTransformed (layers[i], juce::AffineTransform::scale (1.0f / layerScale));
         }
-        if (pal.side) { g.setColour (juce::Colour (0xff3a353c)); g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f); }
 
         g.setColour (pal.side ? juce::Colour (0xfffff6f0) : juce::Colours::white);
         const float size = pal.side ? 72.0f : 54.0f;
@@ -697,31 +706,50 @@ public:
     }
 
 private:
-    // The two layers of light at full strength, drawn once at twice the size so they stay sharp on a Retina screen: the glow, and the slats it falls through.
-    void drawLights()
+    // The ground, and the two layers of light at full strength: the glow, and the slats it falls through. Each is drawn once, at the size
+    // of the screen's own pixels, so following the guitar only means laying three pictures over each other.
+    void drawLayers (float scale)
     {
-        const int w = getWidth(), h = getHeight();
-        const float fw = (float) w, fh = (float) h;
+        layerScale = scale;
+        const auto r = getLocalBounds().toFloat();
+        const float w = r.getWidth(), h = r.getHeight();
         const juce::Colour light (def.light);
+        juce::Path shape;
+        shape.addRoundedRectangle (r, pal.side ? 4.0f : 26.0f);
         auto falloff = [&] (float cx, float cy, float rx, float ry, float end)
         {
             juce::ColourGradient grad (light, 0.0f, 0.0f, light.withAlpha (0.0f), 1000.0f * end, 0.0f, true);
             juce::FillType fill (grad);
-            fill.transform = juce::AffineTransform::scale (rx * fw / 1000.0f, ry * fh / 1000.0f).translated (cx * fw, cy * fh);
+            fill.transform = juce::AffineTransform::scale (rx * w / 1000.0f, ry * h / 1000.0f).translated (cx * w, cy * h);
             return fill;
         };
-        for (auto& image : lights) image = juce::Image (juce::Image::ARGB, w * 2, h * 2, true);
+        auto draw = [&] (juce::Image& image, auto&& content)
         {
-            juce::Graphics g (lights[0]);
-            g.addTransform (juce::AffineTransform::scale (2.0f));
+            image = juce::Image (juce::Image::ARGB, (int) std::ceil (w * scale), (int) std::ceil (h * scale), true);
+            juce::Graphics g (image);
+            g.addTransform (juce::AffineTransform::scale (scale));
+            g.reduceClipRegion (shape);
+            content (g);
+        };
+        draw (layers[0], [&] (juce::Graphics& g)
+        {
+            const float sx = 0.342f, sy = 0.94f, len = w * sx + h * sy;   // a gradient at 160 degrees
+            const auto c = r.getCentre();
+            g.setGradientFill (juce::ColourGradient (juce::Colour (def.top), c.x - sx * len * 0.5f, c.y - sy * len * 0.5f, juce::Colour (def.deep), c.x + sx * len * 0.5f, c.y + sy * len * 0.5f, false));
+            g.fillRect (r);
+            if (pal.side) { g.setColour (juce::Colour (0xff3a353c)); g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f); }
+        });
+        draw (layers[1], [&] (juce::Graphics& g)
+        {
             g.setFillType (pal.side ? falloff (0.5f, 1.08f, 0.62f, 0.85f, 0.75f) : falloff (0.72f, 0.0f, 0.6f, 1.0f, 0.72f));
-            g.fillRect (getLocalBounds());
-        }
-        juce::Graphics g (lights[1]);
-        g.addTransform (juce::AffineTransform::scale (2.0f));
-        g.setFillType (pal.side ? falloff (0.5f, 1.0f, 0.7f, 0.9f, 0.85f) : falloff (0.72f, 0.0f, 0.75f, 1.2f, 0.78f));
-        if (pal.side) for (float y = 0.0f; y < fh; y += 13.0f) g.fillRect (juce::Rectangle<float> (0.0f, y, fw, 2.0f));
-        else for (float x = 0.0f; x < fw; x += 14.0f) g.fillRect (juce::Rectangle<float> (x, 0.0f, 3.0f, fh));
+            g.fillRect (r);
+        });
+        draw (layers[2], [&] (juce::Graphics& g)
+        {
+            g.setFillType (pal.side ? falloff (0.5f, 1.0f, 0.7f, 0.9f, 0.85f) : falloff (0.72f, 0.0f, 0.75f, 1.2f, 0.78f));
+            if (pal.side) for (float y = 0.0f; y < h; y += 13.0f) g.fillRect (juce::Rectangle<float> (0.0f, y, w, 2.0f));
+            else for (float x = 0.0f; x < w; x += 14.0f) g.fillRect (juce::Rectangle<float> (x, 0.0f, 3.0f, h));
+        });
     }
 
     APVTS& state;
@@ -730,7 +758,8 @@ private:
     juce::OwnedArray<Knob> knobs;
     juce::OwnedArray<Switch> switches;
     Knob level;
-    std::array<juce::Image, 2> lights;
+    std::array<juce::Image, 3> layers;
+    float layerScale = 1.0f;
     float warmth = 0.5f, glow = 0.3f;
     bool mixer = false;
 };
