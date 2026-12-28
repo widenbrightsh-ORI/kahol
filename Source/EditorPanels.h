@@ -3,6 +3,7 @@
 
 #include "EditorControls.h"
 #include "PedalArt.h"
+#include "SignalFlow.h"
 
 namespace kahol_ui
 {
@@ -245,9 +246,9 @@ public:
 
     std::function<void (const juce::Array<int>&)> onReorder;   // the cards that show, by id, in their new order
     std::function<void (int)> onRemove;                         // only for a row that cards can leave
-    std::function<void()> onSwipe;
+    std::function<void()> onMove;                               // the cards stand somewhere else than before
 
-    static constexpr int gap = 10, spill = 12;   // spill: room around the cards for their shadows
+    static constexpr int gap = 12, spill = 12;   // spill: room around the cards for their shadows
 
     // The cards to show, by id, first to last.
     void show (const juce::Array<int>& order)
@@ -262,6 +263,17 @@ public:
     Card& card (int id) const { return *cards[id]; }
     int cardsRight() const { return spill + juce::jmin (viewWidth(), contentWidth()); }
     bool overflows() const { return contentWidth() > viewWidth(); }
+
+    // Where the cards stand now, in the coordinates of the parent.
+    SignalFlow::Row standing() const
+    {
+        SignalFlow::Row row;
+        for (int id : shown) row.cards.add (cards[id]->getBounds() + getPosition());
+        row.view = getBounds().reduced (spill);
+        if (lifted && grabbed != nullptr) row.held = grabbed->getBounds() + getPosition();
+        return row;
+    }
+    bool isDragging() const { return lifted; }
 
     void restyle() { for (auto* c : cards) c->restyle(); repaint(); }
     void follow (float dt) { for (int id : shown) cards[id]->follow (dt); }
@@ -331,6 +343,7 @@ public:
     }
 
 private:
+    void moved() { repaint(); if (onMove) onMove(); }
     int viewWidth() const { return getWidth() - 2 * spill; }
     float share() const
     {
@@ -356,7 +369,7 @@ private:
             c->setVisible (true);
         }
         if (glide) startTimerHz (60);
-        repaint();
+        moved();
     }
 
     void drag (Card& card, const juce::MouseEvent& e)
@@ -381,7 +394,7 @@ private:
         const int to = juce::jlimit (0, shown.size() - 1, juce::roundToInt (((float) (grabbed->getX() - spill) + scroll) / pitch()));
         const int from = shown.indexOf (grabbed->def.id);
         if (from != to) shown.move (from, to);
-        repaint();
+        moved();
     }
 
     void drop()
@@ -429,7 +442,7 @@ private:
             c->setTopLeftPosition (step == 0 ? home : c->getX() + step, spill);
             moving = true;
         }
-        if (moving) repaint();
+        if (moving) moved();
         else if (! lifted) stopTimer();
     }
 
