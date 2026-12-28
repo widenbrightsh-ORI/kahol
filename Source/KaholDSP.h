@@ -199,15 +199,32 @@ inline int voxOf (int amp) noexcept { return amp < Trio ? amp : (amp == HiStack 
 inline bool isDarkSideAmp (int amp) noexcept { return amp >= Razor; }
 inline bool isDarkSideOnly (int amp) noexcept { return amp >= Razor; }
 
+//==============================================================================
+// The order of the signal chain. The pedals run in one row before the amp and the effects in another after the microphone; the
+// player can reorder each row, and the order belongs to the sound. These numbers are only names for the blocks. The arrays in
+// Params hold the order, and their defaults are the order every sound had before it could be changed.
+enum Pedal : int { PedalOcta = 0, PedalCry, PedalLift, PedalSweep, PedalAmber, PedalDuo, PedalPhase, PedalVibe, PedalSlap, NumPedals };
+enum Effect : int { FxSqueeze = 0, FxSway, FxSpring, FxChorus, FxEcho, FxRoom, NumEffects };
+static const char* const kPedalKeys[NumPedals] = { "octa", "cry", "lift", "sweep", "amber", "duo", "phase", "vibe", "slap" };
+static const char* const kEffectKeys[NumEffects] = { "comp", "trem", "spring", "chorus", "echo", "room" };
+static constexpr int kPedalOn[NumPedals] = { octaOn, cryOn, liftOn, sweepOn, amberOn, duoOn, phaseOn, vibeOn, slapOn };
+static constexpr int kEffectOn[NumEffects] = { compOn, tremOn, springOn, chorusOn, echoOn, roomOn };
+// The pedals a sound shows on its board when it does not say. A pedal that is switched on always shows.
+static constexpr unsigned kDefaultBoard = 1u << PedalLift | 1u << PedalSweep | 1u << PedalAmber | 1u << PedalDuo | 1u << PedalSlap;
+
 struct Params
 {
     float f[NF];
     bool b[NB];
     int amp = Glass;
     bool cabBypass = false;   // true while an external cabinet IR replaces the built-in cabinet
+    unsigned char pedals[NumPedals], effects[NumEffects];   // which block sits at each place of the row, first to last
+    unsigned board = kDefaultBoard;                          // the pedals shown on the board, one bit each. Has no say in the sound.
 
     Params()
     {
+        for (int i = 0; i < NumPedals; ++i) pedals[i] = (unsigned char) i;
+        for (int i = 0; i < NumEffects; ++i) effects[i] = (unsigned char) i;
         for (int i = 0; i < NF; ++i) f[i] = kFloats[i].def;
         for (int i = 0; i < NB; ++i) b[i] = kBools[i].def;
     }
@@ -914,6 +931,7 @@ public:
         alphaB = 1.0f - std::exp (-(float) kSub / (0.02f * (float) srB));
         echoSlew = 1.0f - std::exp (-1.0f / (0.02f * (float) srB));
         slapSlew = 1.0f - std::exp (-1.0f / (0.02f * (float) srF));
+        fadeStepF = 1.0f / (0.006f * (float) srF); fadeStepB = 1.0f / (0.006f * (float) srB);
         biasAtt = 1.0f - std::exp (-1.0f / (0.0015f * (float) srF));
         pickAtt = 1.0f - std::exp (-1.0f / (0.001f * (float) srF)); pickRel = 1.0f - std::exp (-1.0f / (0.25f * (float) srF));
         for (int a = 0; a < kNumVox; ++a)
@@ -927,6 +945,7 @@ public:
     void reset()
     {
         snapF = snapB = true; subF = subB = 0;
+        freshF = freshB = true; pedalSwap = effectSwap = false; pedalFade = effectFade = 1.0f;
         slapDelay.clear(); tuneShift.clear(); echoL.clear(); echoR.clear(); tank.clear(); chorusDelay.clear(); chorusPhase = 0;
         for (auto* q : allFrontFilters()) q->reset();
         for (auto* q : allBackFilters()) q->reset();
@@ -950,7 +969,7 @@ public:
     {
         for (int i = 0; i < n; ++i)
         {
-            if (subF == 0) updateFront();
+            if (subF == 0) { updateFront(); followPedalOrder(); }
             if (++subF >= kSub) subF = 0;
 
             float x = io[i] * fInG;
@@ -965,6 +984,10 @@ public:
                 x *= t * t * (3.0f - 2.0f * t);
             }
 
+            // the pedals, in the order the player put them in
+            for (int place = 0; place < NumPedals; ++place) switch (pedalOrder[place])
+            {
+            case PedalOcta:
             // OCTA: sub octave and octave up blended with the dry note (see Octaver). Single notes track best.
             if (mOcta > 0.0f)
             {
@@ -973,7 +996,9 @@ public:
                 const float y = fOctaDry * x + fOctaSub * sub + fOctaUp * up;
                 x += mOcta * (y - x);
             }
+            break;
 
+            case PedalCry:
             // CRY: wah. POSITION is the rocker (heel dark, toe bright); AUTO rocks it on its own at SPEED.
             if (mCry > 0.0f)
             {
@@ -989,7 +1014,9 @@ public:
                 x += mCry * (y - x);
             }
             cryPhase += 2.0 * kPi * (double) fCryHz / srF; if (cryPhase > 2.0 * kPi) cryPhase -= 2.0 * kPi;
+            break;
 
+            case PedalLift:
             // LIFT
             if (mLift > 0.0f)
             {
@@ -997,7 +1024,9 @@ public:
                 if (bLiftGrit > 0.0f) y = lerp (y, knee (y, kPedal.gritD, kPedal.gritP, kPedal.gritA), bLiftGrit);
                 x += mLift * (y * fLiftOut - x);
             }
+            break;
 
+            case PedalSweep:
             // SWEEP
             if (mSweep > 0.0f)
             {
@@ -1011,7 +1040,9 @@ public:
                 const float y = (float) sweepLP.tick (x) * fSweepOut;
                 x += mSweep * (y - x);
             }
+            break;
 
+            case PedalAmber:
             // AMBER
             if (mAmber > 0.0f)
             {
@@ -1020,7 +1051,9 @@ public:
                 y = (float) amberTr.tick (amberLP.tick (amberPost.tick (y))) * fAmberOut;
                 x += mAmber * (y - x);
             }
+            break;
 
+            case PedalDuo:
             // DUO
             if (mDuo > 0.0f)
             {
@@ -1030,7 +1063,9 @@ public:
                 y = (float) duoFix.tick (qDuoTone.tick (duoPost.tick (y))) * fDuoOut;
                 x += mDuo * (y - x);
             }
+            break;
 
+            case PedalPhase:
             // PHASE: four all-pass stages swept together, with regeneration for the vocal swirl.
             if (mPhase > 0.0f)
             {
@@ -1043,7 +1078,9 @@ public:
                 x += mPhase * (y - x);
             }
             phasePhase += 2.0 * kPi * (double) fPhaseHz / srF; if (phasePhase > 2.0 * kPi) phasePhase -= 2.0 * kPi;
+            break;
 
+            case PedalVibe:
             // VIBE: four all-pass stages at spread frequencies, all moved by one lopsided lamp-like wave. CHORUS mixes in the dry
             // signal for the throb, VIBRATO plays the shifted signal alone.
             if (mVibe > 0.0f)
@@ -1058,7 +1095,9 @@ public:
                 x += mVibe * (y - x);
             }
             vibePhase += 2.0 * kPi * (double) fVibeHz / srF; if (vibePhase > 2.0 * kPi) vibePhase -= 2.0 * kPi;
+            break;
 
+            case PedalSlap:
             // SLAP
             if (mSlap > 0.0f)
             {
@@ -1070,6 +1109,11 @@ public:
                 x += mSlap * fSlapWet * w;
             }
             slapPhase += 2.0 * kPi * 0.7 / srF; if (slapPhase > 2.0 * kPi) slapPhase -= 2.0 * kPi;
+            break;
+
+            default: break;
+            }
+            if (pedalFade < 1.0f || pedalSwap) x *= stepPedalFade();
 
             // amps
             {
@@ -1112,58 +1156,105 @@ public:
     }
 
     //==========================================================================
-    // Everything after the cabinet up to and including ECHO. ROOM and the master stage follow in the host wrapper.
-    void processBack (const float* in, float* L, float* R, int n) noexcept
+    // Everything after the microphone. The effects run in the player's order, on two sides from the start: an effect that listens to
+    // the whole signal (SQUEEZE, SPRING, CHORUS, ECHO) hears the middle of the two, so any of them can follow any other.
+    // ROOM is a convolution the host wrapper owns, so the wrapper walks through the row like this for each block:
+    //   beginBack();  processEffects (first, count, L, R, n) for each run of effects before and after ROOM;
+    //   ROOM when its place comes;  processMaster.
+    void beginBack() noexcept
     {
+        if (freshB || ! std::equal (effectOrder, effectOrder + NumEffects, tgt.effects))
+        {
+            effectSwap = ! freshB && effectFade > 0.0f && audibleChange (effectOrder, tgt.effects, NumEffects, kEffectOn, cbB);
+            if (! effectSwap) std::copy (tgt.effects, tgt.effects + NumEffects, effectOrder);
+        }
+        else effectSwap = false;
+        freshB = false;
+
+        std::copy (cfB, cfB + NF, cfStart); std::copy (cbB, cbB + NB, cbStart);
+        subStart = subB; snapStart = snapB; backRan = false;
+    }
+
+    const unsigned char* effectRow() const noexcept { return effectOrder; }   // the order in use for this block
+
+    // Runs `count` effects of the row from place `first`, in place. Called more than once in a block, every call sees the knobs move
+    // through the block in the same way: the smoothing goes back to where the block began.
+    void processEffects (int first, int count, float* L, float* R, int n) noexcept
+    {
+        const bool again = backRan;
+        backRan = true;
+        if (again)
+        {
+            std::copy (cfStart, cfStart + NF, cfB); std::copy (cbStart, cbStart + NB, cbB);
+            subB = subStart; snapB = snapStart;
+            if (! snapB) deriveBack (false, true);
+        }
+
         for (int i = 0; i < n; ++i)
         {
-            if (subB == 0) updateBack();
+            if (subB == 0) updateBack (again);
             if (++subB >= kSub) subB = 0;
 
-            float x = in[i];
-
-            // SQUEEZE
+            float l = L[i], r = R[i];
+            for (int place = first; place < first + count; ++place) switch (effectOrder[place])
+            {
+            case FxSqueeze:
+            // SQUEEZE: one detector for both sides, so the image stays put
             if (mComp > 0.0f)
             {
-                const float e = std::min ((float) compDet.tick (rect (x)) * 4.0f, 1.0f);
+                const float e = std::min ((float) compDet.tick (rect (0.5f * (l + r))) * 4.0f, 1.0f);
                 const float g = e <= fCompT ? 1.0f : std::pow (e / fCompT, fCompR);
-                x += mComp * (x * g * fCompOut - x);
+                l += mComp * (l * g * fCompOut - l);
+                r += mComp * (r * g * fCompOut - r);
             }
+            break;
 
+            case FxSway:
             // SWAY
             if (mTrem > 0.0f)
             {
                 const float lfo = (float) std::sin (tremPhase);
-                const float lo = (float) tremLo.tick (x), hi = -(float) tremHi.tick (x);
-                const float y = lo * (fTremBase + fTremDl * lfo) + hi * (fTremBase + fTremDh * lfo);
-                x += mTrem * (y - x);
+                const float gl = fTremBase + fTremDl * lfo, gh = fTremBase + fTremDh * lfo;
+                const float yl = (float) tremLo.tick (l) * gl + -(float) tremHi.tick (l) * gh;
+                const float yr = (float) tremLoR.tick (r) * gl + -(float) tremHiR.tick (r) * gh;
+                l += mTrem * (yl - l);
+                r += mTrem * (yr - r);
             }
             tremPhase += 2.0 * kPi * (double) fTremHz / srB; if (tremPhase > 2.0 * kPi) tremPhase -= 2.0 * kPi;
+            break;
 
+            case FxSpring:
             // SPRING
             if (mSpring > 0.0f)
             {
-                const float y = (float) qSpringTone.tick (tank.tick ((float) springSend.tick (x))) * fSpringWet;
-                x += mSpring * y;
+                const float y = (float) qSpringTone.tick (tank.tick ((float) springSend.tick (0.5f * (l + r)))) * fSpringWet;
+                l += mSpring * y;
+                r += mSpring * y;
             }
+            break;
 
+            case FxChorus:
             // CHORUS: one delay, two taps swept by the same slow wave a quarter cycle apart, one tap to each side
-            float l = x, r = x;
-            if (mChorus > 0.0f)
             {
-                const float s1 = (float) std::sin (chorusPhase), s2 = (float) std::cos (chorusPhase);
-                const float a = chorusDelay.read ((fChorusBase + fChorusDepth * s1) * (float) srB);
-                const float b = chorusDelay.read ((fChorusBase + fChorusDepth * s2) * (float) srB);
-                l = x + mChorus * fChorusWet * (a - fChorusDry * x);
-                r = x + mChorus * fChorusWet * (b - fChorusDry * x);
+                const float x = 0.5f * (l + r);
+                if (mChorus > 0.0f)
+                {
+                    const float s1 = (float) std::sin (chorusPhase), s2 = (float) std::cos (chorusPhase);
+                    const float a = chorusDelay.read ((fChorusBase + fChorusDepth * s1) * (float) srB);
+                    const float b = chorusDelay.read ((fChorusBase + fChorusDepth * s2) * (float) srB);
+                    l += mChorus * fChorusWet * (a - fChorusDry * l);
+                    r += mChorus * fChorusWet * (b - fChorusDry * r);
+                }
+                chorusDelay.write (x);
+                chorusPhase += 2.0 * kPi * (double) fChorusHz / srB; if (chorusPhase > 2.0 * kPi) chorusPhase -= 2.0 * kPi;
             }
-            chorusDelay.write (x);
-            chorusPhase += 2.0 * kPi * (double) fChorusHz / srB; if (chorusPhase > 2.0 * kPi) chorusPhase -= 2.0 * kPi;
-            x = 0.5f * (l + r);
+            break;
 
+            case FxEcho:
             // ECHO
             if (mEcho > 0.0f)
             {
+                const float x = 0.5f * (l + r);
                 if (echoCur < 0.0f) echoCur = fEchoTime;
                 echoCur += echoSlew * (fEchoTime - echoCur);
                 const float d = std::max (echoCur * (float) srB, 1.0f);
@@ -1173,8 +1264,20 @@ public:
                 echoR.write (fEchoInR * x + fEchoRR * bf + fEchoLR * af);
                 l += mEcho * fEchoWet * a; r += mEcho * fEchoWet * b;
             }
+            break;
+
+            default: break;   // ROOM: the wrapper's
+            }
             L[i] = l; R[i] = r;
         }
+    }
+
+    // All the effects but ROOM in one go, for the tools that run the engine without the wrapper.
+    void processBack (const float* in, float* L, float* R, int n) noexcept
+    {
+        std::copy (in, in + n, L); std::copy (in, in + n, R);
+        beginBack();
+        processEffects (0, NumEffects, L, R, n);
     }
 
     // Master volume and the output safety limiter.
@@ -1183,6 +1286,11 @@ public:
         for (int i = 0; i < n; ++i)
         {
             masterCur += masterSlew() * (fMaster - masterCur);
+            if (effectFade < 1.0f || effectSwap)
+            {
+                effectFade = clampf (effectFade + (effectSwap ? -fadeStepB : fadeStepB), 0.0f, 1.0f);
+                L[i] *= effectFade; R[i] *= effectFade;
+            }
             L[i] = softLimit (L[i] * masterCur); R[i] = softLimit (R[i] * masterCur);
             outPeak = std::max (outPeak, std::max (std::fabs (L[i]), std::fabs (R[i])));
         }
@@ -1194,6 +1302,39 @@ public:
     float roomPreSeconds() const noexcept { return fRoomPre; }
 
 private:
+    // A new order is taken over at once when nothing that sounds changes places. Otherwise the signal dips to silence for a few
+    // milliseconds around the switch, so moving a pedal while a chord rings does not click.
+    static bool audibleChange (const unsigned char* now, const unsigned char* next, int n, const int* on, const float* mix) noexcept
+    {
+        int j = 0;
+        for (int i = 0; i < n; ++i)
+        {
+            if (mix[on[now[i]]] <= 0.0f) continue;
+            while (j < n && mix[on[next[j]]] <= 0.0f) ++j;
+            if (j >= n || next[j] != now[i]) return true;
+            ++j;
+        }
+        return false;
+    }
+
+    // called once per control step
+    void followPedalOrder() noexcept
+    {
+        if (freshF || ! std::equal (pedalOrder, pedalOrder + NumPedals, tgt.pedals))
+        {
+            pedalSwap = ! freshF && pedalFade > 0.0f && audibleChange (pedalOrder, tgt.pedals, NumPedals, kPedalOn, cbF);
+            if (! pedalSwap) std::copy (tgt.pedals, tgt.pedals + NumPedals, pedalOrder);
+        }
+        else pedalSwap = false;
+        freshF = false;
+    }
+
+    float stepPedalFade() noexcept
+    {
+        pedalFade = clampf (pedalFade + (pedalSwap ? -fadeStepF : fadeStepF), 0.0f, 1.0f);
+        return pedalFade;
+    }
+
    #ifdef KAHOL_TEST_BROWSER_CYCLE_LATENCY
     float cyc[3][1024] {}; int cycW[3] {}, cycLen[3] { 128, 128, 128 };
     inline float cycleDelay (int k, float v) noexcept { const float o = cyc[k][cycW[k]]; cyc[k][cycW[k]] = v; if (++cycW[k] >= cycLen[k]) cycW[k] = 0; return o; }
@@ -1277,7 +1418,7 @@ private:
     }
     std::vector<Biquad*> allBackFilters()
     {
-        return { &compDet, &tremLo, &tremHi, &springSend, &qSpringTone, &echoLPL, &echoLPR };
+        return { &compDet, &tremLo, &tremHi, &tremLoR, &tremHiR, &springSend, &qSpringTone, &echoLPL, &echoLPR };
     }
 
     // Parameter smoothing: knob positions glide over about 20 ms and coefficients follow every kSub samples.
@@ -1552,13 +1693,17 @@ private:
         fAmpLevel = fromDb (lerp (-18.0f, 12.0f, p[ampLevel]));
     }
 
-    void updateBack() noexcept
+    // again: the block is being run through a second time for the effects behind ROOM, so what was cleared stays as it is now
+    void updateBack (bool again) noexcept
     {
         const bool moving = smooth (cfB, cbB, alphaB, snapB);
         const bool first = snapB;
         snapB = false;
-        if (! moving && ! first) return;
+        if (moving || first) deriveBack (first, again);
+    }
 
+    void deriveBack (bool first, bool again) noexcept
+    {
         const float* p = cfB; const float* b = cbB;
         const double sr = srB;
 
@@ -1576,14 +1721,14 @@ private:
         {
             const float h = b[tremHarm], d = p[tremDepth] * lerp (0.9f, 1.0f, h);
             fTremHz = expo (0.6f, 9.0f, p[tremSpeed]); fTremBase = 1.0f - d / 2.0f; fTremDl = d / 2.0f; fTremDh = lerp (d / 2.0f, -d / 2.0f, h);
-            if (first) { tremLo.set (Biquad::LP, sr, 850.0, -6.02); tremHi.set (Biquad::HP, sr, 850.0, -6.02); }
+            if (first) { tremLo.set (Biquad::LP, sr, 850.0, -6.02); tremHi.set (Biquad::HP, sr, 850.0, -6.02); tremLoR.set (Biquad::LP, sr, 850.0, -6.02); tremHiR.set (Biquad::HP, sr, 850.0, -6.02); }
         }
 
         // SPRING
         {
             const bool wasOff = mSpring <= 0.0f;
             mSpring = b[springOn];
-            if (wasOff && mSpring > 0.0f && ! first) { tank.clear(); springSend.reset(); qSpringTone.reset(); }
+            if (wasOff && mSpring > 0.0f && ! first && ! again) { tank.clear(); springSend.reset(); qSpringTone.reset(); }
             const float k = p[springDecay], dec = lerp (1.0f, 3.4f, k);
             tank.setDecay (dec);
             const float pos = k * (kSpringPts - 1); const int i0 = std::min ((int) pos, kSpringPts - 2);
@@ -1603,7 +1748,7 @@ private:
         {
             const bool wasOff = mEcho <= 0.0f;
             mEcho = b[echoOn];
-            if (wasOff && mEcho > 0.0f && ! first) { echoL.clear(); echoR.clear(); echoLPL.reset(); echoLPR.reset(); echoCur = -1.0f; }
+            if (wasOff && mEcho > 0.0f && ! first && ! again) { echoL.clear(); echoR.clear(); echoLPL.reset(); echoLPR.reset(); echoCur = -1.0f; }
             const float f = p[echoFb] * 0.88f, pg = b[echoPing], tf = expo (1200.0f, 12000.0f, p[echoTone]);
             fEchoTime = expo (0.06f, 1.2f, p[echoTime]);
             fEchoInR = 1.0f - pg; fEchoLL = f * (1.0f - pg); fEchoRR = f * (1.0f - pg); fEchoLR = f * pg; fEchoRL = f * pg;
@@ -1632,6 +1777,13 @@ private:
     int subF = 0, subB = 0, osFactor = 1, sweepTick = 0;
     float inPeak = 0, outPeak = 0;
 
+    // the order in use, and the short dip around a change of it
+    unsigned char pedalOrder[NumPedals] { 0, 1, 2, 3, 4, 5, 6, 7, 8 }, effectOrder[NumEffects] { 0, 1, 2, 3, 4, 5 };
+    bool pedalSwap = false, effectSwap = false, freshF = true, freshB = true;   // fresh: nothing has sounded yet, so no dip
+    float pedalFade = 1, effectFade = 1, fadeStepF = 1, fadeStepB = 1;
+    float cfStart[NF] {}, cbStart[NB] {};   // the smoothing as the block began
+    int subStart = 0; bool snapStart = true, backRan = false;
+
     // front
     Biquad gateLP, sweepDet, sweepLP, amberPre, amberPost, amberLP, amberTr, duoPre, duoPost, qDuoTone, duoFix, slapLP, slapHP;
     Delay slapDelay;
@@ -1656,7 +1808,7 @@ private:
     float fAmpLevel = 1;
 
     // back
-    Biquad compDet, tremLo, tremHi, springSend, qSpringTone, echoLPL, echoLPR;
+    Biquad compDet, tremLo, tremHi, tremLoR, tremHiR, springSend, qSpringTone, echoLPL, echoLPR;
     Delay echoL, echoR, chorusDelay;
     SpringTank tank;
     double chorusPhase = 0;

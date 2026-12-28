@@ -98,6 +98,8 @@ kahol::Params KaholProcessor::readParams() const
     for (int i = 0; i < kahol::NB; ++i) p.b[i] = bp[i]->load (std::memory_order_relaxed) > 0.5f;
     p.amp = juce::jlimit (0, kahol::NumAmps - 1, (int) std::lround (ampParam->load (std::memory_order_relaxed)));
     p.cabBypass = cabIrActive.load (std::memory_order_relaxed);
+    unpackChain (chain.load (std::memory_order_relaxed), p);
+    p.board = boardMask.load (std::memory_order_relaxed);
     return p;
 }
 
@@ -191,47 +193,16 @@ void KaholProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             cabConv.process (context);
         }
 
-        rig.processBack (mono, L, R, n);
-
-        // ROOM
-        const float amount = rig.roomAmount();
-        if (amount > 0.0f)
-        {
-            if (! roomActive) { roomConv.reset(); preL.clear(); preR.clear(); resetShimmer(); roomActive = true; }
-            const float pre = juce::jmax (1.0f, rig.roomPreSeconds() * (float) sr), wet = amount * rig.roomWetGain();
-            float* wl = wetBuf.getWritePointer (0);
-            float* wr = wetBuf.getWritePointer (1);
-            for (int i = 0; i < n; ++i)
-            {
-                wl[i] = preL.read (pre); preL.write (L[i]);
-                wr[i] = preR.read (pre); preR.write (R[i]);
-            }
-            // SHIMMER: a clean octave-up reverb of its own (kahol::Shimmer), fed by the same pre-delayed signal and laid over the room.
-            // It keeps running for its tail when switched off, and is cleared once that has faded.
-            const float shim = p.b[kahol::roomShimmer] ? 1.0f : 0.0f;
-            shimMix += (shim - shimMix) * juce::jmin (1.0f, (float) n / (0.05f * (float) sr));
-            const bool shimRun = shim > 0.0f || shimActive;
-            float* sl = shimBuf.getWritePointer (0);
-            float* sr2 = shimBuf.getWritePointer (1);
-            if (shimRun)
-            {
-                if (! shimActive) { shimmer.clear(); shimActive = true; }
-                shimmer.setTone (p.f[kahol::roomShimTone]);
-                shimmer.setDecay (p.f[kahol::roomDecay]);
-                float peak = 0.0f;
-                for (int i = 0; i < n; ++i) { shimmer.tick (shimMix * 0.5f * (wl[i] + wr[i]), sl[i], sr2[i]); peak = juce::jmax (peak, std::abs (sl[i])); }
-                if (shim == 0.0f && shimMix < 1.0e-4f && peak < 1.0e-6f) resetShimmer();
-            }
-            float* wetChannels[2] = { wl, wr };
-            juce::dsp::AudioBlock<float> wetBlock (wetChannels, 2, (size_t) n);
-            juce::dsp::ProcessContextReplacing<float> context (wetBlock);
-            roomConv.process (context);
-            if (shimRun)
-                for (int i = 0; i < n; ++i) { wl[i] += kShimLevel * sl[i]; wr[i] += kShimLevel * sr2[i]; }
-            for (int i = 0; i < n; ++i) { L[i] += wet * wl[i]; R[i] += wet * wr[i]; }
-        }
-        else
-            roomActive = false;
+        // the effects after the microphone, in the sound's order. ROOM is a convolution and works on whole blocks, so the row is
+        // walked in up to two runs with ROOM between them.
+        juce::FloatVectorOperations::copy (L, mono, n);
+        juce::FloatVectorOperations::copy (R, mono, n);
+        rig.beginBack();
+        const auto* row = rig.effectRow();
+        const int room = (int) (std::find (row, row + kahol::NumEffects, (unsigned char) kahol::FxRoom) - row);
+        rig.processEffects (0, room, L, R, n);
+        processRoom (p, L, R, n);
+        if (room < kahol::NumEffects - 1) rig.processEffects (room + 1, kahol::NumEffects - 1 - room, L, R, n);
 
         rig.processMaster (L, R, n);
 
@@ -258,6 +229,49 @@ void KaholProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
 
     inMeter.store (juce::jmax (inMeter.load (std::memory_order_relaxed), rig.takeInPeak()), std::memory_order_relaxed);
     outMeter.store (juce::jmax (outMeter.load (std::memory_order_relaxed), rig.takeOutPeak()), std::memory_order_relaxed);
+}
+
+// ROOM, in place on one block.
+void KaholProcessor::processRoom (const kahol::Params& p, float* L, float* R, int n)
+{
+    const float amount = rig.roomAmount();
+    if (amount > 0.0f)
+    {
+        if (! roomActive) { roomConv.reset(); preL.clear(); preR.clear(); resetShimmer(); roomActive = true; }
+        const float pre = juce::jmax (1.0f, rig.roomPreSeconds() * (float) sr), wet = amount * rig.roomWetGain();
+        float* wl = wetBuf.getWritePointer (0);
+        float* wr = wetBuf.getWritePointer (1);
+        for (int i = 0; i < n; ++i)
+        {
+            wl[i] = preL.read (pre); preL.write (L[i]);
+            wr[i] = preR.read (pre); preR.write (R[i]);
+        }
+        // SHIMMER: a clean octave-up reverb of its own (kahol::Shimmer), fed by the same pre-delayed signal and laid over the room.
+        // It keeps running for its tail when switched off, and is cleared once that has faded.
+        const float shim = p.b[kahol::roomShimmer] ? 1.0f : 0.0f;
+        shimMix += (shim - shimMix) * juce::jmin (1.0f, (float) n / (0.05f * (float) sr));
+        const bool shimRun = shim > 0.0f || shimActive;
+        float* sl = shimBuf.getWritePointer (0);
+        float* sr2 = shimBuf.getWritePointer (1);
+        if (shimRun)
+        {
+            if (! shimActive) { shimmer.clear(); shimActive = true; }
+            shimmer.setTone (p.f[kahol::roomShimTone]);
+            shimmer.setDecay (p.f[kahol::roomDecay]);
+            float peak = 0.0f;
+            for (int i = 0; i < n; ++i) { shimmer.tick (shimMix * 0.5f * (wl[i] + wr[i]), sl[i], sr2[i]); peak = juce::jmax (peak, std::abs (sl[i])); }
+            if (shim == 0.0f && shimMix < 1.0e-4f && peak < 1.0e-6f) resetShimmer();
+        }
+        float* wetChannels[2] = { wl, wr };
+        juce::dsp::AudioBlock<float> wetBlock (wetChannels, 2, (size_t) n);
+        juce::dsp::ProcessContextReplacing<float> context (wetBlock);
+        roomConv.process (context);
+        if (shimRun)
+            for (int i = 0; i < n; ++i) { wl[i] += kShimLevel * sl[i]; wr[i] += kShimLevel * sr2[i]; }
+        for (int i = 0; i < n; ++i) { L[i] += wet * wl[i]; R[i] += wet * wr[i]; }
+    }
+    else
+        roomActive = false;
 }
 
 //==============================================================================
@@ -311,6 +325,77 @@ void KaholProcessor::applySound (const kahol::Params& target)
     for (int i = 0; i < kahol::NF; ++i) setParam (paramId (kahol::kFloats[i].key), p.f[i]);
     for (int i = 0; i < kahol::NB; ++i) setParam (paramId (kahol::kBools[i].key), p.b[i] ? 1.0f : 0.0f);
     setParam ("amp_sel", (float) p.amp);
+    setChain (p);
+}
+
+//==============================================================================
+// The order of the chain. It is part of the sound but not a host parameter: nothing sensible can be automated about it.
+// It travels to the audio thread as one number, four bits for each place: the nine pedals first, then the six effects.
+juce::uint64 KaholProcessor::packChain (const kahol::Params& p)
+{
+    juce::uint64 packed = 0;
+    for (int i = 0; i < kahol::NumPedals; ++i) packed |= (juce::uint64) p.pedals[i] << (4 * i);
+    for (int i = 0; i < kahol::NumEffects; ++i) packed |= (juce::uint64) p.effects[i] << (4 * (kahol::NumPedals + i));
+    return packed;
+}
+
+void KaholProcessor::unpackChain (juce::uint64 packed, kahol::Params& p)
+{
+    for (int i = 0; i < kahol::NumPedals; ++i) p.pedals[i] = (unsigned char) ((packed >> (4 * i)) & 15);
+    for (int i = 0; i < kahol::NumEffects; ++i) p.effects[i] = (unsigned char) ((packed >> (4 * (kahol::NumPedals + i))) & 15);
+}
+
+void KaholProcessor::setChain (const kahol::Params& p)
+{
+    unsigned shown = p.board;
+    const auto now = readParams();
+    for (int i = 0; i < kahol::NumPedals; ++i) if (now.b[kahol::kPedalOn[i]]) shown |= 1u << i;
+    const auto packed = packChain (p);
+    const bool changed = packed != chain.load() || shown != boardMask.load();
+    chain.store (packed);
+    boardMask.store (shown);
+    if (changed) updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+}
+
+kahol::Params KaholProcessor::getChain() const { return readParams(); }
+
+namespace
+{
+juce::String rowToText (const unsigned char* row, const char* const* keys, int n)
+{
+    juce::StringArray names;
+    for (int i = 0; i < n; ++i) names.add (keys[row[i]]);
+    return names.joinIntoString (" ");
+}
+
+// Reads a row back. Names this version does not know are passed over, and blocks the text does not mention go in behind the block
+// they follow in the standard order, so a sound from an older or a newer version still loads with every block in place once.
+void rowFromText (const juce::String& text, const char* const* keys, unsigned char* row, int n)
+{
+    juce::Array<int> order;
+    for (const auto& name : juce::StringArray::fromTokens (text, " ,", ""))
+        for (int k = 0; k < n; ++k)
+            if (name == keys[k] && ! order.contains (k)) order.add (k);
+    if (order.isEmpty()) for (int k = 0; k < n; ++k) order.add (k);
+    for (int k = 0; k < n; ++k)
+        if (! order.contains (k)) order.insert (k == 0 ? 0 : order.indexOf (k - 1) + 1, k);
+    for (int i = 0; i < n; ++i) row[i] = (unsigned char) order[i];
+}
+
+juce::String boardToText (unsigned board)
+{
+    juce::StringArray names;
+    for (int k = 0; k < kahol::NumPedals; ++k) if ((board >> k & 1u) != 0) names.add (kahol::kPedalKeys[k]);
+    return names.joinIntoString (" ");
+}
+
+unsigned boardFromText (const juce::String& text)
+{
+    unsigned board = 0;
+    const auto names = juce::StringArray::fromTokens (text, " ,", "");
+    for (int k = 0; k < kahol::NumPedals; ++k) if (names.contains (kahol::kPedalKeys[k])) board |= 1u << k;
+    return board;
+}
 }
 
 void KaholProcessor::applySound (const Sound& sound)
@@ -439,6 +524,9 @@ std::unique_ptr<juce::XmlElement> KaholProcessor::soundToXml (const Sound& sound
     if (sound.hasIr) xml->setAttribute ("cabIr", sound.ir);
     for (int i = 0; i < kahol::NF; ++i) xml->setAttribute (paramId (kahol::kFloats[i].key), (double) sound.p.f[i]);
     for (int i = 0; i < kahol::NB; ++i) xml->setAttribute (paramId (kahol::kBools[i].key), sound.p.b[i] ? 1 : 0);
+    xml->setAttribute ("pedalOrder", rowToText (sound.p.pedals, kahol::kPedalKeys, kahol::NumPedals));
+    xml->setAttribute ("effectOrder", rowToText (sound.p.effects, kahol::kEffectKeys, kahol::NumEffects));
+    xml->setAttribute ("pedalBoard", boardToText (sound.p.board));
     return xml;
 }
 
@@ -463,6 +551,9 @@ bool KaholProcessor::soundFromXml (const juce::XmlElement& xml, Sound& sound)
         const auto id = paramId (kahol::kBools[i].key);
         if (xml.hasAttribute (id)) sound.p.b[i] = xml.getIntAttribute (id) != 0;
     }
+    rowFromText (xml.getStringAttribute ("pedalOrder"), kahol::kPedalKeys, sound.p.pedals, kahol::NumPedals);
+    rowFromText (xml.getStringAttribute ("effectOrder"), kahol::kEffectKeys, sound.p.effects, kahol::NumEffects);
+    if (xml.hasAttribute ("pedalBoard")) sound.p.board = boardFromText (xml.getStringAttribute ("pedalBoard"));
     sound.hasIr = xml.hasAttribute ("cabIr");
     sound.ir = xml.getStringAttribute ("cabIr");
     sound.user = true;
@@ -978,6 +1069,12 @@ void KaholProcessor::getStateInformation (juce::MemoryBlock& destData)
         const juce::ScopedLock lock (irLock);
         state.setProperty ("cabIrPath", cabIrPath, nullptr);
     }
+    {
+        const auto p = readParams();
+        state.setProperty ("pedalOrder", rowToText (p.pedals, kahol::kPedalKeys, kahol::NumPedals), nullptr);
+        state.setProperty ("effectOrder", rowToText (p.effects, kahol::kEffectKeys, kahol::NumEffects), nullptr);
+        state.setProperty ("pedalBoard", boardToText (p.board), nullptr);
+    }
     state.setProperty ("preset", presetIndex.load(), nullptr);
     state.setProperty ("presetName", getPresetName(), nullptr);
     state.setProperty ("presetUser", isUserPreset(), nullptr);
@@ -1024,6 +1121,15 @@ void KaholProcessor::setStateInformation (const void* data, int sizeInBytes)
         if (! state.isValid() || ! state.hasType (apvts.state.getType())) return;
 
         apvts.replaceState (state);
+        {
+            auto p = readParams();
+            rowFromText (state.getProperty ("pedalOrder").toString(), kahol::kPedalKeys, p.pedals, kahol::NumPedals);
+            rowFromText (state.getProperty ("effectOrder").toString(), kahol::kEffectKeys, p.effects, kahol::NumEffects);
+            p.board = state.hasProperty ("pedalBoard") ? boardFromText (state.getProperty ("pedalBoard").toString()) : kahol::kDefaultBoard;
+            for (int i = 0; i < kahol::NumPedals; ++i) if (p.b[kahol::kPedalOn[i]]) p.board |= 1u << i;
+            chain.store (packChain (p));
+            boardMask.store (p.board);
+        }
         {
             const int index = (int) state.getProperty ("preset", -1);
             const bool known = index >= 0 && index < (int) kahol::presets().size();

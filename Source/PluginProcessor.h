@@ -100,6 +100,11 @@ public:
 
     void setAmp (int amp);
 
+    //============================================================================== order of the chain
+    // The order of the pedals and of the effects, and which pedals the board shows. All of it belongs to the sound.
+    kahol::Params getChain() const;                         // the sound playing now; pedals, effects and board are the fields to change
+    void setChain (const kahol::Params& p);                 // takes over those three. A pedal that is on is always shown. Message thread only.
+
     //============================================================================== tuner
     void setTuner (bool active, bool muteOutput);
     float readTunerPitch();                                 // Hz, or 0 when no clear note is heard. Message thread only.
@@ -121,6 +126,9 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void timerCallback() override;
+    void processRoom (const kahol::Params& p, float* L, float* R, int n);
+    static juce::uint64 packChain (const kahol::Params& p);
+    static void unpackChain (juce::uint64 packed, kahol::Params& p);
     kahol::Params readParams() const;
 
     // ir is the cabinet IR the sound plays through ("builtin:<file>", a file path, or empty for the amp's own cabinet).
@@ -152,6 +160,8 @@ private:
     std::atomic<float>* fp[kahol::NF] {};
     std::atomic<float>* bp[kahol::NB] {};
     std::atomic<float>* ampParam = nullptr;
+    std::atomic<juce::uint64> chain { packChain (kahol::Params()) };
+    std::atomic<unsigned> boardMask { kahol::kDefaultBoard };
 
     kahol::Rig rig;
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler;
