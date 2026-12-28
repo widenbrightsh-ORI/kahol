@@ -702,6 +702,7 @@ inline const std::vector<GuideSection>& guideSections()
             { "STACK", "100 W head, 4x12 closed back. The British high-gain stack. CRUNCH is open classic-rock rhythm that cleans up when you pick lightly, LEAD is saturated and singing, TIGHT firms up the lows for fast riffs. Key S." },
             { "TRIO", "The three clean amps at once, each with the settings from its own tab. Here you balance them like faders on a mixer. Key T." },
             { "Dark Side", "The Dark Side look (the button at the top, the KAHOL logo or key 9) brings its own list of high-gain amps. Sounds made with any amp load in either look." },
+            { "Moving graphics", "The drawings, the light of the amp and the light in the cable move while you play. To save CPU, open More and switch Moving graphics off. The drawings still follow the knobs, and the choice stays." },
             { "RAZOR", "120 W head, 4x12 closed back. Modern, tight high gain for fast, palm-muted riffs. TIGHT cuts the lows ahead of the gain stages, BRIGHT opens the top at lower gain. Key R." },
             { "IRON", "150 W head, 4x12 closed back. Heavy, saturated and deep. SCOOP is the deep mid cut of the classic heavy sound; FLAT keeps the mids for a thicker rhythm. DEEP adds weight to the low end. Key I." },
             { "VELVET", "50 W, 2x12 closed back. A singing lead amp: mid-forward, smooth on top, and the notes bloom and hold. LONG adds sustain, WARM rounds off the top. Key V." },

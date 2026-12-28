@@ -34,6 +34,7 @@ public:
           ampAttachment (*state.getParameter ("amp_sel"), [this] (float v) { showAmp (juce::roundToInt (v)); })
     {
         setOpaque (true);
+        addAndMakeVisible (ground);
 
         // the two rows: drag, right click and the board of pedals
         pedals.onReorder = [this] (const juce::Array<int>& order) { reorder (true, order); };
@@ -147,10 +148,10 @@ public:
         addChildComponent (guide);
 
         // the cabinet: its microphone, and the impulse response that can take its place
-        cab.onMoved = [this] { repaint (cabArea()); };
+        cab.onMoved = [this] { ground.repaint (cabArea()); };
         addAndMakeVisible (cab);
         distance.setTitle ("Microphone distance");
-        distance.onValueChange = [this] { repaint (cabArea()); };
+        distance.onValueChange = [this] { ground.repaint (cabArea()); };
         addAndMakeVisible (distance);
         distanceAttachment = std::make_unique<APVTS::SliderAttachment> (state, KaholProcessor::paramId (kFloats[cabDist].key), distance);
         loadIr.setButtonText ("Load IR");
@@ -175,6 +176,10 @@ public:
         addAndMakeVisible (flow);
         addChildComponent (tray);
         addChildComponent (toast);
+        // On a Mac everything between two moving things is drawn again with them. What stands still is kept as a picture, so that costs little.
+        for (auto* child : getChildren())
+            if (child != &pedals && child != &effects && child != &flow && child != &meter && child != &nameEditor && dynamic_cast<AmpPanel*> (child) == nullptr)
+                StillPicture::set (*child, true);
         guide.toFront (false);
 
         processor.reloadBoard();
@@ -359,7 +364,7 @@ public:
             // the guitar in your hands shows the name you gave it, the others their numbers
             const auto label = picked && guitarName != "GTR " + juce::String (i + 1) ? guitarName : juce::String (i + 1);
             guitarBtns[i]->setTitle ("Guitar: " + guitarName);
-            if (guitarBtns[i]->getName() != label) { guitarBtns[i]->setName (label); layoutHeader(); repaint(); }
+            if (guitarBtns[i]->getName() != label) { guitarBtns[i]->setName (label); layoutHeader(); ground.repaint(); }
             guitarBtns[i]->setToggleState (picked, juce::dontSendNotification);
         }
 
@@ -404,7 +409,7 @@ public:
             else if (builtIn >= 0) irBox.setSelectedId (builtIn + 2, juce::dontSendNotification);
             else { irBox.setSelectedId (0, juce::dontSendNotification); irBox.setText (ir, juce::dontSendNotification); }
             distance.setEnabled (ir.isEmpty());
-            repaint (cabArea());
+            ground.repaint (cabArea());
         }
         cab.show (ampDef (shown).cones, juce::Colour (ampDef (shown).light), ir.isNotEmpty());
 
@@ -412,25 +417,25 @@ public:
         const float in = processor.inMeter.exchange (0.0f), out = processor.outMeter.exchange (0.0f);
         meter.push (in, out);
         const float loud = juce::jlimit (0.22f, 1.0f, (juce::Decibels::gainToDecibels (in, -60.0f) + 42.0f) / 38.0f);
-        playing = juce::jmax (loud, playing * 0.965f);
+        playing = motion ? juce::jmax (loud, playing * 0.965f) : 0.22f;
         const auto now = juce::Time::getMillisecondCounterHiRes();
         const float dt = (float) juce::jlimit (0.0, 0.1, (now - lastTick) / 1000.0);
         lastTick = now;
-        // Nobody plays: the drawings come to rest after a few seconds, so an open window costs next to nothing. Playing, or moving the
-        // mouse over the window, sets them going again. While they run they move 15 times a second, which is enough for patterns this slow.
-        const auto mouse = getMouseXYRelative();
-        const bool touched = mouse != lastMouse && getLocalBounds().contains (mouse);
-        lastMouse = mouse;
-        awake = in > 0.005f || touched ? 4.0f : juce::jmax (0.0f, awake - dt);
-        heard = in > 0.005f ? 1.0f : juce::jmax (0.0f, heard - dt);
+        // Nobody plays: the drawings come to rest after a few seconds, so an open window costs next to nothing. Only playing sets them going
+        // again (a knob that is turned redraws its own card). The hum of a guitar that hangs there is not playing: hum follows the quietest
+        // the input gets, and a note has to stand well above it. While they run they move 15 times a second, enough for patterns this slow.
+        hum = in < hum ? hum + (in - hum) * juce::jmin (1.0f, 4.0f * dt) : juce::jmin (0.01f, hum + 0.002f * dt);
+        const bool played = motion && in > juce::jmax (0.008f, 4.0f * hum);
+        awake = played ? 3.0f : juce::jmax (0.0f, awake - dt);
+        heard = played ? 1.0f : juce::jmax (0.0f, heard - dt);
         drawingTime += dt;
         if (++drawingTick % 2 == 0)
         {
             faces[shown]->follow (playing);
-            const float step = drawingTime * juce::jmin (1.0f, awake);   // the last second slows down
+            const float step = motion ? drawingTime * juce::jmin (1.0f, awake) : 0.0f;   // the last second slows down
             pedals.follow (step);
             effects.follow (step);
-            flow.follow (heard > 0.0f || pedals.isDragging() || effects.isDragging(), drawingTime);   // with the drawings, in the same repaint
+            flow.follow (motion && (heard > 0.0f || pedals.isDragging() || effects.isDragging()), drawingTime);   // with the drawings, in the same repaint
             drawingTime = 0.0f;
         }
     }
@@ -441,7 +446,8 @@ public:
         if (logoArea().contains (e.getPosition())) switchSide();
     }
 
-    void paint (juce::Graphics& g) override
+    // Everything that lies under the controls.
+    void paintGround (juce::Graphics& g)
     {
         using namespace grid;
         const auto& amp = ampDef (shown);
@@ -511,6 +517,7 @@ public:
         tuner.setBounds (strip);
         match.setBounds (strip);
         guide.setBounds (getLocalBounds());
+        ground.setBounds (getLocalBounds());
         flow.setBounds (getLocalBounds());
         tray.setBounds (getLocalBounds());
 
@@ -576,6 +583,7 @@ private:
         const int knob = 101, start = (leftEnd + x + 8) / 2 - (3 * knob) / 2 + 2;
         int k = start;
         for (auto* c : { &inKnob, &gateKnob, &outKnob }) { c->setBounds (k, y, knob, h); k += knob; }
+        ground.repaint();   // it draws the tracks under the buttons
     }
 
     // The slots share the strip by the length of their names.
@@ -750,7 +758,7 @@ private:
         for (auto* b : guitarBtns) b->setVisible (false);
         nameEditor.setVisible (true);
         nameEditor.grabKeyboardFocus();
-        repaint();
+        ground.repaint();
     }
 
     void endNaming()
@@ -764,7 +772,7 @@ private:
         presetBox.setVisible (true);
         saveBtn.setButtonText ("Save");
         shownName = juce::String ("\n");
-        repaint();
+        ground.repaint();
         sync();
     }
 
@@ -809,7 +817,7 @@ private:
         for (auto* slot : slots) slot->setVisible (board);
         for (auto* b : bankBtns) b->setVisible (board);
         storeBtn.setVisible (board);
-        repaint();
+        ground.repaint();
     }
 
     // A short message over the effects, gone after a few seconds. The board and the keys stay as they are.
@@ -865,6 +873,8 @@ private:
         menu.addItem (11, "Light", true, themeMode == 1);
         menu.addItem (12, "Dark", true, themeMode == 2);
         menu.addItem (13, "Dark Side", true, themeMode == 3);
+        menu.addSeparator();
+        menu.addItem (14, "Moving graphics (off saves CPU)", true, motion);
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&moreBtn),
                             [safe = juce::Component::SafePointer<Content> (this)] (int result)
         {
@@ -874,6 +884,7 @@ private:
             else if (result == 3) safe->showGuide (true);
             else if (result == 4) safe->standardOrder();
             else if (result == 5) safe->deleteCurrent();
+            else if (result == 14) { safe->motion = ! safe->motion; KaholProcessor::setMotion (safe->motion); }
             else if (result == 20) safe->exportSounds();
             else if (result == 21) safe->importSounds();
             else if (result >= 10 && result <= 13) { safe->processor.setLook (result - 10); safe->applyTheme(); safe->sync(); }
@@ -948,7 +959,7 @@ private:
         {
             sendLookAndFeelChange();
         }
-        repaint();
+        ground.repaint();
     }
 
     // What the amp in use lights up: the knobs and meters of the header on the Dark Side, the distance of the microphone.
@@ -984,7 +995,7 @@ private:
         else { faces[shown]->setAlpha (1.0f); faces[shown]->setVisible (true); }
         lightHeader();
         layoutTabs();
-        repaint();
+        ground.repaint();
     }
 
     // The amp list follows the look: Dark Side shows its own five (DARK STACK, RAZOR, IRON, VELVET, BLEND), the other looks the original five.
@@ -1014,6 +1025,13 @@ private:
         });
     }
 
+    struct Ground final : juce::Component
+    {
+        explicit Ground (Content& c) : content (c) { setOpaque (true); setInterceptsMouseClicks (false, false); }
+        void paint (juce::Graphics& g) override { content.paintGround (g); }
+        Content& content;
+    };
+
     // a message in a pill
     struct Toast final : juce::Component
     {
@@ -1038,6 +1056,7 @@ private:
         float radius = 19.0f;
     };
 
+    Ground ground { *this };
     int gtrLabel = 34;   // room for the word GTR, which steps aside for a name
 
     KaholProcessor& processor;
@@ -1073,11 +1092,10 @@ private:
     juce::ParameterAttachment ampAttachment;
     static constexpr int matchListen = ticksPerSecond * 5, matchHold = ticksPerSecond * 3;
     int shown = 0, themeMode = -1, tunerTick = 0, matchTicks = -1, noticeTicks = 0;
-    float playing = 0.22f, awake = 4.0f, heard = 0.0f, drawingTime = 0.0f;   // awake: seconds until the drawings rest; heard: until the light in the cable goes out
+    float playing = 0.22f, awake = 3.0f, heard = 0.0f, hum = 0.0f, drawingTime = 0.0f;   // awake: seconds until the drawings rest; heard: until the light in the cable goes out
     int drawingTick = 0;
-    juce::Point<int> lastMouse;
     double lastTick = juce::Time::getMillisecondCounterHiRes();
-    bool shownUser = false;
+    bool shownUser = false, motion = KaholProcessor::getMotion();   // motion: off, nothing moves by itself, and the drawings still follow the knobs
     Naming naming = Naming::none;
 };
 

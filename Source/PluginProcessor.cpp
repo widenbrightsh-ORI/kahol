@@ -836,6 +836,23 @@ void KaholProcessor::storeSlot (int slot)
 }
 
 //==============================================================================
+// The window
+bool KaholProcessor::getMotion()
+{
+    const auto file = dataFolder().getChildFile ("Window.xml");
+    const auto xml = file.existsAsFile() ? juce::parseXML (file) : nullptr;
+    return xml == nullptr || xml->getBoolAttribute ("motion", true);
+}
+
+void KaholProcessor::setMotion (bool on)
+{
+    juce::XmlElement xml ("KAHOLWINDOW");
+    xml.setAttribute ("motion", on);
+    const auto file = dataFolder().getChildFile ("Window.xml");
+    if (file.getParentDirectory().createDirectory().wasOk()) xml.writeTo (file);
+}
+
+//==============================================================================
 // Guitars
 void KaholProcessor::reloadGuitars()
 {
