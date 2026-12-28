@@ -651,15 +651,16 @@ inline const std::vector<GuideSection>& guideSections()
             { "BLEND", "DARK STACK, RAZOR, IRON and VELVET at once, each with the settings from its own tab, balanced like faders on a mixer. Key B." } } },
         { "Pedals, before the amp", 1, {
             { "LIFT", "Clean boost of up to 20 dB that pushes the amp harder. GRIT adds a little hair of its own." },
-            { "SWEEP", "Envelope filter: an auto-wah that opens with every pick stroke. SENS sets how easily, PEAK how sharp, and the switches choose direction, speed and range." },
-            { "AMBER", "Transparent low to medium gain overdrive. It keeps the character of the amp and is the most touch sensitive of the drives." },
-            { "DUO", "Overdrive with two voices. MID is tight with a mid hump that cuts through for solos. OPEN is fuller and closer to an amp breaking up." },
-            { "SLAP", "Short slapback delay in front of the amp." },
+            { "SWEEP", "Envelope filter: every pick stroke swings it open, and digging in swings it further. SENS sets how far, PEAK how sharp. VOICE goes from round and bassy at 0 to thin and quacky at 10. The switches choose direction, speed and range." },
+            { "AMBER", "Transparent overdrive. Your clean sound always runs beside the driven one, so chords stay clear. At low GAIN it is a fine clean push for the amp; higher up it turns warm and vocal. TREBLE opens the top." },
+            { "DUO", "Overdrive with two voices. MID keeps the lows tight and pushes the mids forward: use it for solos, or with GAIN low and LEVEL high to tighten a distorted amp. OPEN is fuller and closer to an amp breaking up." },
+            { "SLAP", "Tape echo in front of the amp. The repeats get darker and softer as they go. A short TIME thickens; REPEATS near the top keep feeding themselves until you turn them down." },
             { "The + button", "Chooses the pedals on your board. A pedal you take off is switched off as well. Each sound remembers its own board; when there are more pedals than fit, swipe sideways to see the rest." },
-            { "OCTA", "Octave box. SUB adds a note an octave down, UP an octave up, DRY sets your own note. A little SUB under a solo thickens it. Plays single notes best." },
-            { "CRY", "Wah. POSITION is the rocker, heel dark and toe bright; give it to an expression pedal or a MIDI controller to play it with your foot. AUTO rocks it on its own at SPEED." },
-            { "PHASE", "Four-stage phaser. Slow SPEED for a wide swirl on riffs, REGEN for a more vocal sweep." },
-            { "VIBE", "Lamp-style vibe: a lopsided, throbbing sweep. CHORUS mixes in the dry sound, VIBRATO bends the pitch only." } } },
+            { "OCTA", "Octaves for single notes and for whole chords. SUB adds an octave down, UP an octave up, DRY sets your own note. SUB and UP together make an organ; a little SUB alone thickens a solo." },
+            { "FUZZ", "The oldest kind of dirt: thick, woolly and singing. It hangs straight on the pickups, so rolling the guitar's volume back turns it from fuzz to a bright, almost clean sound. GERMANIUM is round and soft, SILICON brighter and fiercer. BIAS below the middle starves it until the notes sputter, above the middle makes it lopsided and vocal. It likes to come first." },
+            { "CRY", "Wah. POSITION is the rocker, heel dark and toe bright; give it to an expression pedal or a MIDI controller to play it with your foot. Parked part way it is a voice for solos. AUTO rocks it on its own at SPEED." },
+            { "PHASE", "Four-stage phaser. Slow SPEED for a wide swirl on riffs, fast for a wobble. REGEN makes it sharper and more vocal." },
+            { "VIBE", "Lamp-style vibe: a lopsided, throbbing sweep. CHORUS mixes in the dry sound, VIBRATO bends the pitch only. It is at its best into an amp or a fuzz that is just breaking up." } } },
         { "Cabinet", 1, {
             { "Position", "Drag the microphone across the speaker: 0 is the centre (bright), 10 is the edge (round). A double click puts it back." },
             { "Distance", "Further away means less bass and more air." },
@@ -686,7 +687,7 @@ inline const std::vector<GuideSection>& guideSections()
             { "0", "The next guitar." },
             { "U", "Tuner, on and off. Its - and + retune the whole guitar half a tone at a time (TUNE)." },
             { "Shift L W A D P", "LIFT, SWEEP, AMBER, DUO, SLAP: each pedal on and off." },
-            { "Shift O C F V", "OCTA, CRY, PHASE, VIBE." },
+            { "Shift O C Z F V", "OCTA, CRY, FUZZ, PHASE, VIBE." },
             { "Esc", "Closes this guide." },
             { "", "The keys always work in the standalone app. Inside a DAW they work only while the plugin window has the keyboard." } } }
     };

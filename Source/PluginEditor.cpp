@@ -237,7 +237,7 @@ public:
         {
             static const struct { juce::juce_wchar letter; const char* id; } pedalKeys[] = {
                 { 'L', "lift_on" }, { 'W', "sweep_on" }, { 'A', "amber_on" }, { 'D', "duo_on" }, { 'P', "slap_on" },
-                { 'O', "octa_on" }, { 'C', "cry_on" }, { 'F', "phase_on" }, { 'V', "vibe_on" } };
+                { 'O', "octa_on" }, { 'C', "cry_on" }, { 'F', "phase_on" }, { 'V', "vibe_on" }, { 'Z', "fuzz_on" } };
             const auto upper = juce::CharacterFunctions::toUpperCase (key.getTextCharacter());
             for (const auto& k : pedalKeys)
                 if (upper == k.letter)

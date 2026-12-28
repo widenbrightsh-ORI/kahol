@@ -75,19 +75,19 @@ int main (int argc, char** argv)
     std::vector<float> aL, aR, bL, bR;
     {   // a wah before and after a drive are different sounds
         Params p; p.b[cryOn] = p.b[duoOn] = true; run (p, aL, aR);
-        std::swap (p.pedals[1], p.pedals[5]); run (p, bL, bR);
+        std::swap (p.pedals[PedalCry], p.pedals[PedalDuo]); run (p, bL, bR);
         const double d = rmsDiff (aL, bL); check ("CRY after DUO sounds different from CRY before DUO", d > 0.05, d);
     }
     {   // pedals that are off change nothing wherever they stand
         Params p; p.b[duoOn] = true; run (p, aL, aR);
-        std::swap (p.pedals[0], p.pedals[8]); std::swap (p.pedals[2], p.pedals[5]); run (p, bL, bR);
+        std::swap (p.pedals[PedalOcta], p.pedals[PedalSlap]); std::swap (p.pedals[PedalLift], p.pedals[PedalDuo]); run (p, bL, bR);
         const double d = rmsDiff (aL, bL); check ("moving pedals that are off changes nothing", d == 0.0, d);
     }
     {   // every pair of neighbouring effects in both orders: finite, and in stereo where it should be
         bool finite = true; double least = 1e9; std::mt19937 rng (3);
         for (int t = 0; t < 40; ++t)
         {
-            Params p; for (int b : { compOn, tremOn, springOn, chorusOn, echoOn, liftOn, sweepOn, slapOn, octaOn, vibeOn }) p.b[b] = true;
+            Params p; for (int b : { compOn, tremOn, springOn, chorusOn, echoOn, liftOn, sweepOn, slapOn, octaOn, vibeOn, fuzzOn }) p.b[b] = true;
             p.f[echoFb] = p.f[slapFb] = 1.0f;
             std::shuffle (p.effects, p.effects + NumEffects, rng); std::shuffle (p.pedals, p.pedals + NumPedals, rng);
             run (p, bL, bR); double e = 0; for (size_t i = 0; i < bL.size(); ++i) { finite = finite && std::isfinite (bL[i]) && std::isfinite (bR[i]); e += std::fabs (bL[i] - bR[i]); }
@@ -121,7 +121,7 @@ int main (int argc, char** argv)
             std::vector<float> tone (48000); for (size_t i = 0; i < tone.size(); ++i) tone[i] = 0.2f * (float) std::sin (2 * kPi * 110.0 * (double) i / sr);
             Rig rig; rig.prepare (sr, 2); rig.setParams (p); render (rig, tone, 0, 30000, 64, aL, aR);
             const Params before = p; (void) before;
-            if (row == 0) std::swap (p.pedals[1], p.pedals[5]); else std::reverse (p.effects, p.effects + NumEffects);
+            if (row == 0) std::swap (p.pedals[PedalCry], p.pedals[PedalDuo]); else std::reverse (p.effects, p.effects + NumEffects);
             const float last = aL[29999];
             rig.setParams (p); render (rig, tone, 30000, 48000, 64, bL, bR);
             // compare in the second difference, where a click stands out from a tone

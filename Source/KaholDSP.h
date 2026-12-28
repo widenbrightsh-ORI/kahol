@@ -11,7 +11,7 @@
 #include <mutex>
 #include <vector>
 
-#include "OpenDrive.h"
+#include "TimePedals.h"
 
 namespace kahol
 {
@@ -126,7 +126,11 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (phaseDepth,  "phase.depth",   "DEPTH",    0.7f,       Fmt10)      \
     X (phaseRegen,  "phase.regen",   "REGEN",    0.35f,      Fmt10)      \
     X (vibeSpeed,   "vibe.speed",    "SPEED",    0.35f,      FmtHz)      \
-    X (vibeInt,     "vibe.int",      "INTENSITY",0.6f,       Fmt10)
+    X (vibeInt,     "vibe.int",      "INTENSITY",0.6f,       Fmt10)      \
+    X (sweepVoice,  "sweep.voice",   "VOICE",    0.0f,       Fmt10)      \
+    X (fuzzAmt,     "fuzz.fuzz",     "FUZZ",     0.75f,      Fmt10)      \
+    X (fuzzBias,    "fuzz.bias",     "BIAS",     0.5f,       Fmt10)      \
+    X (fuzzLevel,   "fuzz.level",    "LEVEL",    0.55f,      Fmt10)
 
 #define KAHOL_BOOLS(X) \
     X (liftOn,      "lift.on",      "LIFT",     false, "OFF",    "ON")       \
@@ -170,7 +174,9 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (cryAuto,     "cry.auto",     "MODE",     false, "MANUAL", "AUTO")     \
     X (phaseOn,     "phase.on",     "PHASE",    false, "OFF",    "ON")       \
     X (vibeOn,      "vibe.on",      "VIBE",     false, "OFF",    "ON")       \
-    X (vibeVib,     "vibe.vib",     "MODE",     false, "CHORUS", "VIBRATO")
+    X (vibeVib,     "vibe.vib",     "MODE",     false, "CHORUS", "VIBRATO")  \
+    X (fuzzOn,      "fuzz.on",      "FUZZ",     false, "OFF",    "ON")       \
+    X (fuzzSi,      "fuzz.si",      "PARTS",    false, "GERMANIUM", "SILICON")
 
 #define X(e, k, l, d, f) e,
 enum F : int { KAHOL_FLOATS (X) NF };
@@ -205,11 +211,11 @@ inline bool isDarkSideOnly (int amp) noexcept { return amp >= Razor; }
 // The order of the signal chain. The pedals run in one row before the amp and the effects in another after the microphone; the
 // player can reorder each row, and the order belongs to the sound. These numbers are only names for the blocks. The arrays in
 // Params hold the order, and their defaults are the order every sound had before it could be changed.
-enum Pedal : int { PedalOcta = 0, PedalCry, PedalLift, PedalSweep, PedalAmber, PedalDuo, PedalPhase, PedalVibe, PedalSlap, NumPedals };
+enum Pedal : int { PedalOcta = 0, PedalCry, PedalFuzz, PedalLift, PedalSweep, PedalAmber, PedalDuo, PedalPhase, PedalVibe, PedalSlap, NumPedals };
 enum Effect : int { FxSqueeze = 0, FxSway, FxSpring, FxChorus, FxEcho, FxRoom, NumEffects };
-static const char* const kPedalKeys[NumPedals] = { "octa", "cry", "lift", "sweep", "amber", "duo", "phase", "vibe", "slap" };
+static const char* const kPedalKeys[NumPedals] = { "octa", "cry", "fuzz", "lift", "sweep", "amber", "duo", "phase", "vibe", "slap" };
 static const char* const kEffectKeys[NumEffects] = { "comp", "trem", "spring", "chorus", "echo", "room" };
-static constexpr int kPedalOn[NumPedals] = { octaOn, cryOn, liftOn, sweepOn, amberOn, duoOn, phaseOn, vibeOn, slapOn };
+static constexpr int kPedalOn[NumPedals] = { octaOn, cryOn, fuzzOn, liftOn, sweepOn, amberOn, duoOn, phaseOn, vibeOn, slapOn };
 static constexpr int kEffectOn[NumEffects] = { compOn, tremOn, springOn, chorusOn, echoOn, roomOn };
 // The pedals a sound shows on its board when it does not say. A pedal that is switched on always shows.
 static constexpr unsigned kDefaultBoard = 1u << PedalLift | 1u << PedalSweep | 1u << PedalAmber | 1u << PedalDuo | 1u << PedalSlap;
@@ -310,6 +316,28 @@ struct Delay
 };
 
 //==============================================================================
+// Non-linear stages (unity small-signal gain). Inputs are clamped to +-1 like a wave-shaper table.
+// A stage is dead straight around zero, so quiet playing stays clean, then it bends, sooner on the positive side
+// (a > 1 gives the negative side more room). D sets where the bend starts and p how sudden it is.
+inline float knee (float x, float D, float p, float a) noexcept
+{
+    x = clampf (x, -1.0f, 1.0f);
+    const float u = D * x, v = std::fabs (u) / (u >= 0.0f ? 1.0f : a);
+    const auto is = [p] (float whole) { return std::fabs (p - whole) < 1.0e-6f; };   // the usual exponents skip the slow power functions
+    if (is (2.0f)) return u / (D * std::sqrt (1.0f + v * v));
+    if (is (1.5f)) { const float c = std::cbrt (1.0f + v * std::sqrt (v)); return u / (D * c * c); }
+    if (is (3.0f)) return u / (D * std::cbrt (1.0f + v * v * v));
+    if (is (4.0f)) return u / (D * std::sqrt (std::sqrt (1.0f + v * v * v * v)));
+    return u / (D * std::pow (1.0f + std::pow (v, p), 1.0f / p));
+}
+inline float softLimit (float x) noexcept
+{
+    x = clampf (x, -1.0f, 1.0f);
+    const float a = std::fabs (x);
+    return a < 0.7f ? x : (x < 0 ? -1.0f : 1.0f) * (0.7f + 0.3f * std::tanh ((a - 0.7f) / 0.3f));
+}
+
+//==============================================================================
 // State-variable filter (topology-preserving form). Cheap to retune every sample, which a moving wah needs.
 struct Svf
 {
@@ -343,104 +371,6 @@ struct AllPass1
         return y1;
     }
 };
-
-//==============================================================================
-// Octave generator for OCTA. The sub octave is a square wave that flips at each cycle of the played note, so it runs an
-// octave below and stays locked to the string. Guitar notes are rich in harmonics, which would make it flip too often,
-// so a small pitch tracker (autocorrelation on a decimated copy, run every 20 ms or so) sets a hold-off of most of a
-// period between flips. Without a clear pitch (chords) the hold-off falls away and it behaves like an analogue octave box.
-struct Octaver
-{
-    static constexpr int N = 1024, Hop = 256;
-    Biquad dcb, lp1, lp2, env, subLP, band, upHP;
-    float ring[N] {}, work[N] {};
-    int w = 0, hop = 0, dec = 1, decCount = 0, sinceFlip = 0, holdOff = 0;
-    double sr = 48000, dsr = 12000;
-    float pkPos = 0, pkNeg = 0, rel = 0.001f, sq = 1.0f, envNow = 0;
-    bool high = false;
-
-    void prepare (double sampleRate)
-    {
-        sr = sampleRate; dec = std::max (1, (int) std::lround (sr / 12000.0)); dsr = sr / dec;
-        dcb.set (Biquad::HP, sr, 45.0, -3.0); lp1.set (Biquad::LP, sr, 900.0, -3.0); lp2.set (Biquad::LP, sr, 600.0, -3.0); env.set (Biquad::LP, sr, 18.0, -6.0);
-        subLP.set (Biquad::LP, sr, 900.0, -3.0); band.set (Biquad::HP, sr, 250.0, -3.0); upHP.set (Biquad::HP, sr, 90.0, -3.0);
-        rel = 1.0f - std::exp (-1.0f / (0.03f * (float) sr));
-        reset();
-    }
-    void reset() noexcept
-    {
-        for (auto* q : { &dcb, &lp1, &lp2, &env, &subLP, &band, &upHP }) q->reset();
-        std::fill (ring, ring + N, 0.0f); w = hop = decCount = sinceFlip = holdOff = 0;
-        pkPos = pkNeg = envNow = 0; sq = 1.0f; high = false;
-    }
-
-    // Normalised autocorrelation of the last N decimated samples; returns the period in decimated samples, or 0.
-    int trackPeriod() noexcept
-    {
-        double energy = 0;
-        for (int i = 0; i < N; ++i) { work[i] = ring[(w + i) & (N - 1)]; energy += (double) work[i] * work[i]; }
-        if (energy < 1.0e-7 * N) return 0;
-        const int minLag = (int) (dsr / 1100.0), maxLag = std::min ((int) (dsr / 62.0), N / 2), W = N - maxLag;
-        float r[N / 2 + 2] {};
-        float best = 0;
-        for (int lag = minLag; lag <= maxLag; ++lag)
-        {
-            double ac = 0, m = 0;
-            for (int i = 0; i < W; ++i) { const double a = work[i], b = work[i + lag]; ac += a * b; m += a * a + b * b; }
-            r[lag] = m > 0 ? (float) (2.0 * ac / m) : 0.0f;
-            best = std::max (best, r[lag]);
-        }
-        if (best < 0.6f) return 0;
-        int lag = minLag;
-        while (lag <= maxLag && r[lag] > 0.0f) ++lag;
-        for (; lag < maxLag; ++lag)
-            if (r[lag] > 0.9f * best && r[lag] >= r[lag - 1] && r[lag] >= r[lag + 1]) return lag;
-        return 0;
-    }
-
-    // Returns the sub octave in sub and the octave up in up, both roughly at the level of the note.
-    inline void tick (float x, float& sub, float& up) noexcept
-    {
-        const float t = (float) lp2.tick (lp1.tick (dcb.tick (x)));
-        envNow = (float) env.tick (rect (t));
-        if (++decCount >= dec)
-        {
-            decCount = 0;
-            ring[w] = t; w = (w + 1) & (N - 1);
-            if (++hop >= Hop) { hop = 0; const int per = trackPeriod(); holdOff = per > 0 ? (int) (0.7 * per * dec) : 0; }
-        }
-        const float rp = std::max (t, 0.0f), rn = std::max (-t, 0.0f);
-        pkPos = rp > pkPos ? rp : pkPos + rel * (rp - pkPos);
-        pkNeg = rn > pkNeg ? rn : pkNeg + rel * (rn - pkNeg);
-        ++sinceFlip;
-        if (! high && t > 0.5f * pkPos + 1.0e-5f && sinceFlip >= holdOff) { high = true; sq = -sq; sinceFlip = 0; }
-        else if (high && t < -0.5f * pkNeg - 1.0e-5f) high = false;
-        sub = (float) subLP.tick (sq * envNow * 2.4f);
-        up = (float) upHP.tick (std::fabs ((float) band.tick (x)) - 0.64f * envNow) * 2.0f;
-    }
-};
-
-//==============================================================================
-// Non-linear stages (unity small-signal gain). Inputs are clamped to +-1 like a wave-shaper table.
-// A stage is dead straight around zero, so quiet playing stays clean, then it bends, sooner on the positive side
-// (a > 1 gives the negative side more room). D sets where the bend starts and p how sudden it is.
-inline float knee (float x, float D, float p, float a) noexcept
-{
-    x = clampf (x, -1.0f, 1.0f);
-    const float u = D * x, v = std::fabs (u) / (u >= 0.0f ? 1.0f : a);
-    const auto is = [p] (float whole) { return std::fabs (p - whole) < 1.0e-6f; };   // the usual exponents skip the slow power functions
-    if (is (2.0f)) return u / (D * std::sqrt (1.0f + v * v));
-    if (is (1.5f)) { const float c = std::cbrt (1.0f + v * std::sqrt (v)); return u / (D * c * c); }
-    if (is (3.0f)) return u / (D * std::cbrt (1.0f + v * v * v));
-    if (is (4.0f)) return u / (D * std::sqrt (std::sqrt (1.0f + v * v * v * v)));
-    return u / (D * std::pow (1.0f + std::pow (v, p), 1.0f / p));
-}
-inline float softLimit (float x) noexcept
-{
-    x = clampf (x, -1.0f, 1.0f);
-    const float a = std::fabs (x);
-    return a < 0.7f ? x : (x < 0 ? -1.0f : 1.0f) * (0.7f + 0.3f * std::tanh ((a - 0.7f) / 0.3f));
-}
 
 //==============================================================================
 // Spring tank: two dispersive delay loops made of stretched all-pass chains.
@@ -854,8 +784,8 @@ struct Voicing
     // extra preamp stages of a high-gain amp: coupling high-pass, band limit, gain, then another stage
     float pmF = 800, c1 = 0, l1 = 0, g2 = 0, D1b = 0, p1b = 2, a1b = 1, c2 = 0, l2 = 0, g3 = 0, D1c = 0, p1c = 2, a1c = 1;
 };
-// Overdrive pedal curves (D, p, a as above).
-struct PedalTune { float amberD = 2.2f, amberP = 2, amberA = 1.4f, duoD = 2.0f, duoP = 2, duoA = 1.15f, gritD = 2.2f, gritP = 2, gritA = 1.5f; };
+// The curve of LIFT's GRIT (D, p, a as above). The other drives are circuits, see DrivePedals.h.
+struct PedalTune { float gritD = 2.2f, gritP = 2, gritA = 1.5f; };
 static const PedalTune kPedal;
 KAHOL_TUNABLE Voicing kVox[kNumVox] = {
     { 72, 2100, 0,  4.0f, 1.5f, 1.5f, 480, .55f, -6.5f, 110, 500, 3200, 2.4f, 3, .5f, 2.49f, .3924f, 2.2f,     75, .9f, 95, 2.2f, 420, -2.5f, 2200, 1.5f, 4300 },
@@ -941,13 +871,12 @@ public:
     void prepare (double baseSampleRate, int oversampleFactor)
     {
         srB = baseSampleRate; srF = baseSampleRate * oversampleFactor; osFactor = std::max (1, oversampleFactor);
-        slapDelay.prepare ((int) (srF * 1.0) + 16);
         tuneShift.prepare (srF);
         echoL.prepare ((int) (srB * 2.6) + 16); echoR.prepare ((int) (srB * 2.6) + 16);
         chorusDelay.prepare ((int) (srB * 0.03) + 16);
         tank.prepare (srB);
-        octa.prepare (srF);
-        openDrive.prepare (srF);
+        octa.prepare (srF); wah.prepare (srF); fuzz.prepare (srF); sweep.prepare (srF); amber.prepare (srF); midDrive.prepare (srF);
+        openDrive.prepare (srF); phaser.prepare (srF); vibe.prepare (srF); slap.prepare (srF);
         springGain = springGainTable (srB);
        #ifdef KAHOL_TEST_BROWSER_CYCLE_LATENCY
         cycLen[0] = 128 * oversampleFactor; cycLen[1] = cycLen[2] = 128;
@@ -955,7 +884,6 @@ public:
         alphaF = 1.0f - std::exp (-(float) kSub / (0.02f * (float) srF));
         alphaB = 1.0f - std::exp (-(float) kSub / (0.02f * (float) srB));
         echoSlew = 1.0f - std::exp (-1.0f / (0.02f * (float) srB));
-        slapSlew = 1.0f - std::exp (-1.0f / (0.02f * (float) srF));
         fadeStepF = 1.0f / (0.006f * (float) srF); fadeStepB = 1.0f / (0.006f * (float) srB);
         biasAtt = 1.0f - std::exp (-1.0f / (0.0015f * (float) srF));
         pickAtt = 1.0f - std::exp (-1.0f / (0.001f * (float) srF)); pickRel = 1.0f - std::exp (-1.0f / (0.25f * (float) srF));
@@ -971,15 +899,14 @@ public:
     {
         snapF = snapB = true; subF = subB = 0;
         freshF = freshB = true; pedalSwap = effectSwap = false; pedalFade = effectFade = 1.0f;
-        slapDelay.clear(); tuneShift.clear(); echoL.clear(); echoR.clear(); tank.clear(); chorusDelay.clear(); chorusPhase = 0;
+        tuneShift.clear(); echoL.clear(); echoR.clear(); tank.clear(); chorusDelay.clear(); chorusPhase = 0;
         for (auto* q : allFrontFilters()) q->reset();
         for (auto* q : allBackFilters()) q->reset();
         for (auto& s : amp) s.bias = 0;
         pickEnv = 0;
-        slapPhase = tremPhase = 0; slapCur = echoCur = -1.0f;
-        cry.reset(); for (auto& st : phaseAp) st.reset(); for (auto& st : vibeAp) st.reset();
-        cryPhase = phasePhase = vibePhase = 0; cryPosCur = 0.5f; phaseLast = 0; vibeLamp = 0.5f;
-        octa.reset(); openDrive.clear();
+        tremPhase = 0; echoCur = -1.0f;
+        cryPhase = phasePhase = vibePhase = 0; cryPosCur = 0.5f; cryTick = 0;
+        octa.clear(); wah.clear(); fuzz.clear(); sweep.clear(); amber.clear(); midDrive.clear(); openDrive.clear(); phaser.clear(); vibe.clear(); slap.clear();
         inPeak = outPeak = 0;
     }
 
@@ -1013,14 +940,8 @@ public:
             for (int place = 0; place < NumPedals; ++place) switch (pedalOrder[place])
             {
             case PedalOcta:
-            // OCTA: sub octave and octave up blended with the dry note (see Octaver). Single notes track best.
-            if (mOcta > 0.0f)
-            {
-                float sub, up;
-                octa.tick (x, sub, up);
-                const float y = fOctaDry * x + fOctaSub * sub + fOctaUp * up;
-                x += mOcta * (y - x);
-            }
+            // OCTA: an octave down and an octave up, chords included, beside the dry note
+            if (mOcta > 0.0f) x += mOcta * (fOctaDry * x + octa.tick (x, fOctaSub, fOctaUp) - x);
             break;
 
             case PedalCry:
@@ -1028,17 +949,17 @@ public:
             if (mCry > 0.0f)
             {
                 float pos = fCryPos;
-                if (bCryAuto > 0.0f)
-                {
-                    const float lfo = 0.5f - 0.5f * (float) std::cos (cryPhase);
-                    pos = lerp (pos, lfo, bCryAuto);
-                }
+                if (bCryAuto > 0.0f) pos = lerp (pos, 0.5f - 0.5f * (float) std::cos (cryPhase), bCryAuto);
                 cryPosCur += cryGlide * (pos - cryPosCur);
-                cry.tick (x, expo (380.0f, 2300.0f, cryPosCur), fCryQ, srF);
-                const float y = (cry.bp * cry.k * fCryRes + 0.18f * cry.lp) * fCryOut * lerp (2.4f, 1.0f, cryPosCur);   // a dark heel loses level, so it gets some back
-                x += mCry * (y - x);
+                if (cryTick == 0) wah.set (cryPosCur, fCryPeak);
+                if (++cryTick >= kSub) cryTick = 0;
+                x += mCry * ((float) wah.tick (x * kVolts) * fCryOut - x);
             }
             cryPhase += 2.0 * kPi * (double) fCryHz / srF; if (cryPhase > 2.0 * kPi) cryPhase -= 2.0 * kPi;
+            break;
+
+            case PedalFuzz:
+            if (mFuzz > 0.0f) x += mFuzz * ((float) fuzz.tick (x * kVolts) * fFuzzOut - x);
             break;
 
             case PedalLift:
@@ -1052,97 +973,45 @@ public:
             break;
 
             case PedalSweep:
-            // SWEEP
-            if (mSweep > 0.0f)
-            {
-                const float det = (float) sweepDet.tick (rect (x));
-                const float v = std::tanh (2.2f * std::max (0.0f, std::min (det * fSweepSens, 1.0f)));
-                if (++sweepTick >= osFactor)   // the filter follows the envelope once per base-rate sample, which is all it needs
-                {
-                    sweepTick = 0;
-                    sweepLP.set (Biquad::LP, srF, (double) fSweepBase * std::pow (2.0, (double) (v * fSweepDepth) / 1200.0), fSweepQ);
-                }
-                const float y = (float) sweepLP.tick (x) * fSweepOut;
-                x += mSweep * (y - x);
-            }
+            if (mSweep > 0.0f) x += mSweep * ((float) sweep.tick (x * kVolts) * fSweepOut - x);
             break;
 
             case PedalAmber:
-            // AMBER
-            if (mAmber > 0.0f)
-            {
-                float y = (float) amberPre.tick (x) * fAmberDrv;
-                y = knee (y, kPedal.amberD, kPedal.amberP, kPedal.amberA);
-                y = (float) amberTr.tick (amberLP.tick (amberPost.tick (y))) * fAmberOut;
-                x += mAmber * (y - x);
-            }
+            if (mAmber > 0.0f) x += mAmber * ((float) amber.tick (x * kVolts) * fAmberOut - x);
             break;
 
             case PedalDuo:
-            // DUO
+            // DUO: two circuits. Both run only while the switch glides between them
             if (mDuo > 0.0f)
             {
-                // MID is a shaped curve, OPEN the simulated circuit; both run only while the switch glides between them
                 float mid = 0.0f, open = 0.0f;
-                if (bDuoOpen < 1.0f)
-                {
-                    mid = knee (clampf ((float) duoPre.tick (x) * fDuoDrv, -1.0f, 1.0f), kPedal.duoD, kPedal.duoP, kPedal.duoA);
-                    mid = (float) duoFix.tick (qDuoTone.tick (duoPost.tick (mid))) * fDuoOut;
-                }
+                if (bDuoOpen < 1.0f) mid = (float) midDrive.tick (x * kVolts) * fMidOut;
                 if (bDuoOpen > 0.0f) open = openDrive.tick (x) * fOpenOut;
                 x += mDuo * (lerp (mid, open, bDuoOpen) - x);
             }
             break;
 
             case PedalPhase:
-            // PHASE: four all-pass stages swept together, with regeneration for the vocal swirl.
-            if (mPhase > 0.0f)
-            {
-                const float l = 0.5f - 0.5f * (float) std::cos (phasePhase);
-                const float a = AllPass1::coef (expo (180.0f, 180.0f * fPhaseSpan, l), srF);
-                float v = x + fPhaseFb * phaseLast;
-                for (auto& st : phaseAp) v = st.tick (v, a);
-                phaseLast = clampf (v, -2.0f, 2.0f);
-                const float y = 0.5f * (x + v);
-                x += mPhase * (y - x);
-            }
-            phasePhase += 2.0 * kPi * (double) fPhaseHz / srF; if (phasePhase > 2.0 * kPi) phasePhase -= 2.0 * kPi;
+            if (mPhase > 0.0f) x += mPhase * ((float) phaser.tick (x * kVolts, phasePhase) * fPhaseOut - x);
+            phasePhase += (double) fPhaseHz / srF; if (phasePhase >= 1.0) phasePhase -= 1.0;
             break;
 
             case PedalVibe:
-            // VIBE: four all-pass stages at spread frequencies, all moved by one lopsided lamp-like wave. CHORUS mixes in the dry
-            // signal for the throb, VIBRATO plays the shifted signal alone.
-            if (mVibe > 0.0f)
-            {
-                const float s = 0.5f + 0.5f * (float) std::sin (vibePhase);
-                vibeLamp += (s > vibeLamp ? vibeRise : vibeFall) * (s - vibeLamp);
-                const float m = std::pow (2.0f, fVibeOct * (vibeLamp - 0.5f));
-                static constexpr float base[4] = { 95.0f, 290.0f, 720.0f, 1650.0f };
-                float v = x;
-                for (int k = 0; k < 4; ++k) v = vibeAp[k].tick (v, AllPass1::coef (base[k] * m, srF));
-                const float y = lerp (0.92f * (x + v) * (1.0f - 0.12f * fVibeInt * vibeLamp), v, bVibeVib);
-                x += mVibe * (y - x);
-            }
+            // VIBE: CHORUS mixes in the dry signal for the throb, VIBRATO plays the shifted signal alone.
+            if (mVibe > 0.0f) x += mVibe * ((float) vibe.tick (x * kVolts, std::sin (vibePhase), bVibeVib) * fVibeOut - x);
             vibePhase += 2.0 * kPi * (double) fVibeHz / srF; if (vibePhase > 2.0 * kPi) vibePhase -= 2.0 * kPi;
             break;
 
             case PedalSlap:
-            // SLAP
-            if (mSlap > 0.0f)
-            {
-                if (slapCur < 0.0f) slapCur = fSlapTime;
-                slapCur += slapSlew * (fSlapTime - slapCur);
-                const float d = (slapCur + 0.0005f * (float) std::sin (slapPhase)) * (float) srF;
-                const float w = (float) slapHP.tick (slapLP.tick (slapDelay.read (std::max (d, 1.0f))));
-                slapDelay.write (x + fSlapFb * KAHOL_CYCLE (0, w));
-                x += mSlap * fSlapWet * w;
-            }
-            slapPhase += 2.0 * kPi * 0.7 / srF; if (slapPhase > 2.0 * kPi) slapPhase -= 2.0 * kPi;
+            if (mSlap > 0.0f) x += mSlap * fSlapWet * (float) slap.tick (x * kVolts, fSlapTime, fSlapFb);
             break;
 
             default: break;
             }
             if (pedalFade < 1.0f || pedalSwap) x *= stepPedalFade();
+           #ifdef KAHOL_TEST_PEDALS_ONLY
+            io[i] = x; continue;
+           #endif
 
             // amps
             {
@@ -1435,6 +1304,15 @@ private:
     static constexpr float kTouchStackLeadDb[6] = { -2.38f, -1.75f, -1.19f, -0.72f, -0.47f, -0.38f };   // added while STACK is in LEAD
     // Volts of the OPEN circuit to engine level, over GAIN 0 to 10 in steps of 2 (dev/render/open_drive.cpp prints it).
     static constexpr float kOpenLevelDb[6] = { -24.66f, -24.33f, -24.40f, -25.06f, -26.57f, -28.87f };
+    // Levels of the pedal circuits, volts to engine units. Over GAIN (0 to 10 in steps of 2) they keep each drive about as loud as it was before
+    // it became a circuit; dev/render/pedals.cpp measures them.
+    static constexpr float kAmberLevelDb[6] = { -24.60f, -28.90f, -27.73f, -27.67f, -29.08f, -31.50f };
+    static constexpr float kMidLevelDb[6] = { -12.22f, -10.32f, -9.22f, -9.48f, -11.30f, -14.15f };
+    static constexpr float kFuzzGeLevelDb[6] = { -5.49f, -5.36f, -5.41f, -5.61f, -5.88f, -6.32f }, kFuzzSiLevelDb[6] = { -7.72f, -7.59f, -7.68f, -7.93f, -8.27f, -9.03f };   // over FUZZ
+    // what BIAS takes away towards its two ends, given back
+    static float biasDb (float bias, bool silicon) noexcept { return bias < 0.5f ? (silicon ? 13.5f : 11.6f) * (1.0f - 2.0f * bias) : 7.2f * (2.0f * bias - 1.0f); }
+    static constexpr float kCryLevelDb = -2.5f, kSweepLevelDb = 1.0f, kPhaseLevelDb = 2.6f, kVibeLevelDb = 3.2f;
+    static constexpr float kVolts = (float) OpenDrive::kVolts;
     static float edgeComp (float gain) noexcept
     {
         static const float db[6] = { 0.13f, 0.45f, 1.17f, 2.30f, 3.49f, 4.40f };
@@ -1452,7 +1330,7 @@ private:
 
     std::vector<Biquad*> allFrontFilters()
     {
-        std::vector<Biquad*> v { &gateLP, &sweepDet, &sweepLP, &amberPre, &amberPost, &amberLP, &amberTr, &duoPre, &duoPost, &qDuoTone, &duoFix, &slapLP, &slapHP };
+        std::vector<Biquad*> v { &gateLP };
         for (auto& s : amp)
             for (auto* q : { &s.hp, &s.bright, &s.pm, &s.dc, &s.scoop, &s.bass, &s.mid, &s.treb, &s.deep, &s.sagLP, &s.pres, &s.chp, &s.cres, &s.cdip, &s.cpk, &s.cprox, &s.clp1, &s.clp2, &s.clp3, &s.c1, &s.l1, &s.c2, &s.l2, &s.emphIn, &s.emphOut, &s.bodyLP, &s.tight })
                 v.push_back (q);
@@ -1516,74 +1394,59 @@ private:
         fGateLo = thr * 0.5f; fGateHi = thr * 1.6f;
         if (first) gateLP.set (Biquad::LP, sr, 30.0, -6.0);
 
+        // The pedals. Turning one on starts it from rest.
+        const auto starts = [first] (float& mix, float on) { const bool from0 = mix <= 0.0f && on > 0.0f && ! first; mix = on; return from0; };
+
         // OCTA
-        {
-            const bool wasOff = mOcta <= 0.0f;
-            mOcta = b[octaOn];
-            if (wasOff && mOcta > 0.0f && ! first) octa.reset();
-            fOctaSub = std::pow (p[octaSub], 1.5f) * 1.6f; fOctaUp = std::pow (p[octaUp], 1.5f) * 0.85f; fOctaDry = p[octaDry] * 1.1f;
-        }
+        if (starts (mOcta, b[octaOn])) octa.clear();
+        fOctaSub = std::pow (p[octaSub], 1.5f) * 1.6f; fOctaUp = std::pow (p[octaUp], 1.5f) * 1.3f; fOctaDry = p[octaDry] * 1.1f;
 
         // CRY
+        if (starts (mCry, b[cryOn])) wah.clear();
+        bCryAuto = b[cryAuto]; fCryPos = p[cryPos]; fCryPeak = p[cryPeak];
+        fCryOut = fromDb (kCryLevelDb) / kVolts;
+        fCryHz = expo (0.6f, 9.0f, p[crySpeed]);
+        cryGlide = 1.0f - std::exp (-1.0f / (0.008f * (float) sr));
+
+        // FUZZ: the level dips through zero where the switch changes the transistors, so the new resting point is not heard
         {
-            const bool wasOff = mCry <= 0.0f;
-            mCry = b[cryOn]; bCryAuto = b[cryAuto];
-            if (wasOff && mCry > 0.0f && ! first) cry.reset();
-            fCryPos = p[cryPos];
-            fCryQ = lerp (3.0f, 9.0f, p[cryPeak]);
-            fCryRes = lerp (2.6f, 4.2f, p[cryPeak]);
-            fCryOut = 1.0f / std::sqrt (fCryRes * 0.55f);
-            fCryHz = expo (0.6f, 9.0f, p[crySpeed]);
-            cryGlide = 1.0f - std::exp (-1.0f / (0.008f * (float) sr));
+            const bool from0 = starts (mFuzz, b[fuzzOn]), silicon = b[fuzzSi] > 0.5f, swap = silicon != fuzzIsSi;
+            if (mFuzz > 0.0f || first)
+            {
+                fuzz.set (p[fuzzAmt], p[fuzzBias], silicon);
+                if (from0 || swap || first) fuzz.clear();
+                fuzzIsSi = silicon;
+                fFuzzOut = fromDb (gainTable (silicon ? kFuzzSiLevelDb : kFuzzGeLevelDb, p[fuzzAmt]) + biasDb (p[fuzzBias], silicon) + lerp (-14.0f, 10.0f, p[fuzzLevel]))
+                           * std::fabs (2.0f * b[fuzzSi] - 1.0f);
+            }
         }
 
         // PHASE
-        {
-            const bool wasOff = mPhase <= 0.0f;
-            mPhase = b[phaseOn];
-            if (wasOff && mPhase > 0.0f && ! first) { for (auto& st : phaseAp) st.reset(); phaseLast = 0.0f; }
-            fPhaseHz = expo (0.08f, 6.0f, p[phaseSpeed]);
-            fPhaseSpan = expo (1.5f, 12.0f, p[phaseDepth]);
-            fPhaseFb = p[phaseRegen] * 0.72f;
-        }
+        if (starts (mPhase, b[phaseOn])) phaser.clear();
+        phaser.set (p[phaseDepth], p[phaseRegen]);
+        fPhaseHz = expo (0.08f, 6.0f, p[phaseSpeed]); fPhaseOut = fromDb (kPhaseLevelDb) / kVolts;
 
         // VIBE
-        {
-            const bool wasOff = mVibe <= 0.0f;
-            mVibe = b[vibeOn]; bVibeVib = b[vibeVib];
-            if (wasOff && mVibe > 0.0f && ! first) for (auto& st : vibeAp) st.reset();
-            fVibeHz = expo (0.6f, 9.0f, p[vibeSpeed]);
-            fVibeInt = p[vibeInt];
-            fVibeOct = lerp (0.4f, 2.6f, p[vibeInt]);
-            vibeRise = 1.0f - std::exp (-1.0f / (0.004f * (float) sr));
-            vibeFall = 1.0f - std::exp (-1.0f / (0.025f * (float) sr));
-        }
+        if (starts (mVibe, b[vibeOn])) vibe.clear();
+        bVibeVib = b[vibeVib]; vibe.set (p[vibeInt]);
+        fVibeHz = expo (0.6f, 9.0f, p[vibeSpeed]); fVibeOut = fromDb (kVibeLevelDb) / kVolts;
 
         // LIFT
         mLift = b[liftOn]; bLiftGrit = b[liftGrit];
         fLiftG = fromDb (p[liftLevel] * 20.0f); fLiftOut = lerp (1.0f, 0.85f, b[liftGrit]);
 
         // SWEEP
-        mSweep = b[sweepOn];
         {
-            const float dir = b[sweepDown], base = lerp (170.0f, 380.0f, b[sweepHi]), range = 4000.0f, pk = p[sweepPeak];
-            fSweepBase = base * std::pow (2.0f, dir * range / 1200.0f);
-            fSweepDepth = lerp (range, -range, dir);
-            fSweepQ = lerp (5.0f, 20.0f, pk);
-            fSweepSens = expo (3.0f, 80.0f, p[sweepSens]);
-            sweepDet.set (Biquad::LP, sr, lerp (5.0f, 16.0f, b[sweepFast]), -6.0);
-            fSweepOut = lerp (1.5f, 0.7f, pk) * lerp (0.6f, 1.8f, dir);
+            const bool from0 = starts (mSweep, b[sweepOn]);
+            sweep.set (p[sweepSens], p[sweepPeak], b[sweepDown], b[sweepHi], b[sweepFast], p[sweepVoice]);
+            if (from0 || first) sweep.clear();
+            fSweepOut = fromDb (kSweepLevelDb) / kVolts;
         }
 
         // AMBER
-        mAmber = b[amberOn];
-        {
-            const float d = expo (1.5f, 40.0f, p[amberGain]);
-            fAmberDrv = d;
-            fAmberOut = 0.94f * std::pow (d, -0.6f) * fromDb (lerp (-14.0f, 10.0f, p[amberLevel]));
-            amberTr.set (Biquad::HS, sr, 2200.0, 0.0, (p[amberTreble] - 0.5f) * 20.0f);
-            if (first) { amberPre.set (Biquad::LS, sr, 320.0, 0.0, -9.0); amberPost.set (Biquad::LS, sr, 320.0, 0.0, 7.0); amberLP.set (Biquad::LP, sr, 6500.0, -3.0); }
-        }
+        if (starts (mAmber, b[amberOn])) amber.clear();
+        if (mAmber > 0.0f) amber.set (p[amberGain], p[amberTreble]);
+        fAmberOut = fromDb (gainTable (kAmberLevelDb, p[amberGain]) + lerp (-14.0f, 10.0f, p[amberLevel]));
 
         // DUO
         {
@@ -1592,10 +1455,9 @@ private:
             const float g = p[duoGain], t = p[duoTone], level = fromDb (lerp (-14.0f, 10.0f, p[duoLevel]));
             if (mDuo > 0.0f && bDuoOpen < 1.0f)
             {
-                if (! wasMid && ! first) for (auto* q : { &duoPre, &duoPost, &qDuoTone, &duoFix }) q->reset();
-                fDuoDrv = expo (3.0f, 110.0f, g);
-                fDuoOut = 1.256f * std::pow (fDuoDrv, -0.59f) * level;
-                qDuoTone.set (Biquad::LP, sr, expo (900.0f, 5200.0f, t), -3.0);
+                if (! wasMid && ! first) midDrive.clear();
+                midDrive.set (g, t);
+                fMidOut = fromDb (gainTable (kMidLevelDb, g)) * level;
             }
             if (mDuo > 0.0f && bDuoOpen > 0.0f)
             {
@@ -1603,21 +1465,12 @@ private:
                 openDrive.set (g, t);
                 fOpenOut = fromDb (gainTable (kOpenLevelDb, g)) * level;
             }
-            if (first)
-            {
-                duoPre.set (Biquad::LS, sr, 720.0, 0.0, -14.0); duoPost.set (Biquad::LS, sr, 720.0, 0.0, 9.0);
-                duoFix.set (Biquad::LP, sr, 6000.0, -3.0);
-            }
         }
 
-        // SLAP
-        {
-            const bool wasOff = mSlap <= 0.0f;
-            mSlap = b[slapOn];
-            if (wasOff && mSlap > 0.0f && ! first) { slapDelay.clear(); slapLP.reset(); slapHP.reset(); slapCur = -1.0f; }
-            fSlapTime = lerp (0.04f, 0.45f, p[slapTime]); fSlapFb = p[slapFb] * 0.85f; fSlapWet = p[slapBlend] * 1.1f;
-            if (first) { slapLP.set (Biquad::LP, sr, 2400.0, -3.0); slapHP.set (Biquad::HP, sr, 140.0, -3.0); }
-        }
+        // SLAP: REPEATS die away up to about 8; the last part of the knob brings the echo to feed itself
+        if (starts (mSlap, b[slapOn])) slap.clear();
+        fSlapTime = lerp (0.04f, 0.45f, p[slapTime]); fSlapWet = p[slapBlend] * 1.1f / kVolts;
+        fSlapFb = 0.85f * p[slapFb] + 0.35f * std::pow (p[slapFb], 8.0f);
 
         // amps
         const float cp = p[cabPos], cd = p[cabDist];
@@ -1826,40 +1679,35 @@ private:
     Params tgt;
     float cfF[NF] {}, cbF[NB] {}, cfB[NF] {}, cbB[NB] {};
     float ampSel[kNumVox] { 1, 0, 0, 0 }, trioMix = 0, blendMix = 0, bCab = 1;
-    float alphaF = 1, alphaB = 1, echoSlew = 1, slapSlew = 1, biasAtt = 1, pickAtt = 1, pickRel = 1, pickEnv = 0;
+    float alphaF = 1, alphaB = 1, echoSlew = 1, biasAtt = 1, pickAtt = 1, pickRel = 1, pickEnv = 0;
     bool snapF = true, snapB = true;
-    int subF = 0, subB = 0, osFactor = 1, sweepTick = 0;
+    int subF = 0, subB = 0, osFactor = 1;
     float inPeak = 0, outPeak = 0;
 
     // the order in use, and the short dip around a change of it
-    unsigned char pedalOrder[NumPedals] { 0, 1, 2, 3, 4, 5, 6, 7, 8 }, effectOrder[NumEffects] { 0, 1, 2, 3, 4, 5 };
+    unsigned char pedalOrder[NumPedals] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }, effectOrder[NumEffects] { 0, 1, 2, 3, 4, 5 };
     bool pedalSwap = false, effectSwap = false, freshF = true, freshB = true;   // fresh: nothing has sounded yet, so no dip
     float pedalFade = 1, effectFade = 1, fadeStepF = 1, fadeStepB = 1;
     float cfStart[NF] {}, cbStart[NB] {};   // the smoothing as the block began
     int subStart = 0; bool snapStart = true, backRan = false;
 
     // front
-    Biquad gateLP, sweepDet, sweepLP, amberPre, amberPost, amberLP, amberTr, duoPre, duoPost, qDuoTone, duoFix, slapLP, slapHP;
-    Delay slapDelay;
+    Biquad gateLP;
     AmpState amp[kNumVox];
-    double slapPhase = 0;
-    float slapCur = -1;
     PitchShift tuneShift;
     float fInG = 1, fGateOn = 0, fGateLo = 0, fGateHi = 1;
     float mLift = 0, bLiftGrit = 0, fLiftG = 1, fLiftOut = 1;
-    float mSweep = 0, fSweepBase = 170, fSweepDepth = 4000, fSweepQ = 12, fSweepSens = 10, fSweepOut = 1;
-    float mAmber = 0, fAmberDrv = 1, fAmberOut = 1;
-    float mDuo = 0, bDuoOpen = 0, fDuoDrv = 1, fDuoOut = 1, fOpenOut = 1;
-    OpenDrive openDrive;
-    float mSlap = 0, fSlapTime = .1f, fSlapFb = 0, fSlapWet = 0;
-    Octaver octa;
+    OctaveBank octa; WahCircuit wah; FuzzPair fuzz; SweepFilter sweep; AmberDrive amber; MidDrive midDrive; OpenDrive openDrive;
+    PhaserStages phaser; VibeStages vibe; TapeEcho slap;
     float mOcta = 0, fOctaSub = 0, fOctaUp = 0, fOctaDry = 1;
-    Svf cry;
+    float mCry = 0, bCryAuto = 0, fCryPos = .5f, fCryPeak = .5f, fCryOut = 1, fCryHz = 1, cryGlide = 1, cryPosCur = .5f;
+    float mFuzz = 0, fFuzzOut = 1; bool fuzzIsSi = false;
+    float mSweep = 0, fSweepOut = 1, mAmber = 0, fAmberOut = 1;
+    float mDuo = 0, bDuoOpen = 0, fMidOut = 1, fOpenOut = 1;
+    float mPhase = 0, fPhaseHz = .5f, fPhaseOut = 1, mVibe = 0, bVibeVib = 0, fVibeHz = 2, fVibeOut = 1;
+    float mSlap = 0, fSlapTime = .1f, fSlapFb = 0, fSlapWet = 0;
     double cryPhase = 0, phasePhase = 0, vibePhase = 0;
-    float mCry = 0, bCryAuto = 0, fCryPos = .5f, fCryQ = 5, fCryRes = 3, fCryOut = 1, fCryHz = 1, cryGlide = 1, cryPosCur = .5f;
-    AllPass1 phaseAp[4], vibeAp[4];
-    float mPhase = 0, fPhaseHz = .5f, fPhaseSpan = 4, fPhaseFb = 0, phaseLast = 0;
-    float mVibe = 0, bVibeVib = 0, fVibeHz = 2, fVibeInt = .6f, fVibeOct = 1, vibeLamp = .5f, vibeRise = 1, vibeFall = 1;
+    int cryTick = 0;
     float fAmpLevel = 1;
 
     // back

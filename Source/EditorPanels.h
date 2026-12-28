@@ -22,8 +22,9 @@ inline const std::vector<CardDef>& pedalDefs()   // by kahol::Pedal
     static const std::vector<CardDef> defs = {
         { PedalOcta,  "OCTA",  octaOn,  0xff3d45c4, false, 0xffffffff, 0xff8c93ff, { octaSub, octaUp, octaDry }, {} },
         { PedalCry,   "CRY",   cryOn,   0xff2b2d33, false, 0xffffffff, 0xffd9dce6, { cryPos, cryPeak, crySpeed }, { cryAuto } },
+        { PedalFuzz,  "FUZZ",  fuzzOn,  0xff58b947, true,  0xff071f02, 0xff86f06d, { fuzzAmt, fuzzBias, fuzzLevel }, { fuzzSi } },
         { PedalLift,  "LIFT",  liftOn,  0xfff4c52e, true,  0xff1e1700, 0xffffd34a, { liftLevel }, { liftGrit } },
-        { PedalSweep, "SWEEP", sweepOn, 0xff7b46d6, false, 0xffffffff, 0xffb78bff, { sweepSens, sweepPeak }, { sweepDown, sweepFast, sweepHi } },
+        { PedalSweep, "SWEEP", sweepOn, 0xff7b46d6, false, 0xffffffff, 0xffb78bff, { sweepSens, sweepPeak, sweepVoice }, { sweepDown, sweepFast, sweepHi } },
         { PedalAmber, "AMBER", amberOn, 0xfff08a24, true,  0xff1f0f00, 0xffffa24a, { amberGain, amberTreble, amberLevel }, {} },
         { PedalDuo,   "DUO",   duoOn,   0xffd2325f, false, 0xffffffff, 0xffff5c8a, { duoGain, duoTone, duoLevel }, { duoOpen } },
         { PedalPhase, "PHASE", phaseOn, 0xff8fd3b6, true,  0xff06251a, 0xff8ff0c8, { phaseSpeed, phaseDepth, phaseRegen }, {} },
@@ -471,7 +472,7 @@ private:
     const Palette& pal;
 };
 
-// The tray of all nine pedals. It covers the window while open, so a click anywhere else closes it.
+// The tray of all ten pedals. It covers the window while open, so a click anywhere else closes it.
 class Tray final : public juce::Component
 {
 public:
@@ -488,7 +489,7 @@ public:
     std::function<void (int)> onPick;
     std::function<void()> onClose;
 
-    void openAt (juce::Point<int> topRight) { panel = juce::Rectangle<int> (topRight.x - 318, topRight.y, 318, 200); resized(); setVisible (true); toFront (false); }
+    void openAt (juce::Point<int> topRight) { panel = juce::Rectangle<int> (topRight.x - 318, topRight.y, 318, 262); resized(); setVisible (true); toFront (false); }
 
     void setBoard (const juce::Array<int>& on)
     {
@@ -508,7 +509,7 @@ public:
     void resized() override
     {
         const auto inner = panel.reduced (14);
-        const int w = (inner.getWidth() - 16) / 3, h = (inner.getHeight() - 16) / 3;
+        const int w = (inner.getWidth() - 16) / 3, rows = (buttons.size() + 2) / 3, h = (inner.getHeight() - 8 * (rows - 1)) / rows;
         for (int i = 0; i < buttons.size(); ++i) buttons[i]->setBounds (inner.getX() + (i % 3) * (w + 8), inner.getY() + (i / 3) * (h + 8), w, h);
     }
 

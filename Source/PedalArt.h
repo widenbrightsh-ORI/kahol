@@ -85,9 +85,31 @@ inline Art cry (const Settings& v, float turn)
     return a;
 }
 
+// A furry ball: FUZZ grows the hair, BIAS below the middle tears gaps in it, above the middle combs it to one side.
+// GERMANIUM hair is soft and uneven, SILICON hair straight and sharp.
+inline Art fuzz (const Settings& v, float)
+{
+    Art a; const bool silicon = v.s[0]; const int n = silicon ? 120 : 84;
+    const float starve = juce::jmax (0.0f, 1.0f - 2.0f * v.k[1]), lean = juce::jmax (0.0f, 2.0f * v.k[1] - 1.0f) * 0.5f;
+    const float inner = 46.0f + v.k[2] * 34.0f, length = 10.0f + v.k[0] * 105.0f, w = silicon ? 0.014f : 0.027f;
+    for (int i = 0; i < n; ++i)
+    {
+        const float b = (float) i / (float) n * tau, wild = 0.5f + 0.5f * std::sin ((float) i * 2.4f + 1.7f * std::sin ((float) i * 0.7f));
+        if (std::sin (b * 5.0f + 0.6f) < starve * 2.0f - 1.0f) continue;
+        const float r = inner + length * (silicon ? 0.75f + 0.25f * (float) (i % 2) : 0.45f + 0.55f * wild), bend = lean + (silicon ? 0.0f : 0.22f * (wild - 0.5f));
+        auto at = [&] (float angle, float q) { return juce::Point<float> (mid + q * std::cos (angle), mid + q * std::sin (angle)); };
+        const auto tip = at (b + bend, r);
+        a.path.startNewSubPath (at (b - w, inner));
+        a.path.quadraticTo (at (b - w * 0.5f, (inner + r) * 0.5f), tip);
+        a.path.quadraticTo (at (b + w * 0.5f, (inner + r) * 0.5f), at (b + w, inner));
+        a.path.closeSubPath();
+    }
+    return a;
+}
+
 inline Art sweep (const Settings& v, float)
 {
-    Art a; a.stroke = 5.0f;
+    Art a; a.stroke = 5.0f - v.k[2] * 2.5f;   // the leaner the voice, the thinner the line
     const bool down = v.s[0], fast = v.s[1], hi = v.s[2];
     const float gap = 8.0f + v.k[0] * 42.0f, w = fast ? 22.0f : 38.0f, h = 20.0f + v.k[1] * 150.0f;
     for (int i = 0; i < 8; ++i)
@@ -266,6 +288,7 @@ inline Art pedal (int id, const Settings& v, float turn)
     {
         case PedalOcta:  return octa (v, turn);
         case PedalCry:   return cry (v, turn);
+        case PedalFuzz:  return fuzz (v, turn);
         case PedalLift:  return lift (v, turn);
         case PedalSweep: return sweep (v, turn);
         case PedalAmber: return amber (v, turn);

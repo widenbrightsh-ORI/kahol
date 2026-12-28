@@ -16,14 +16,14 @@
 namespace kahol
 {
 // Small linear network with one driving voltage. Terminals: 0..N-1 are the unknown nodes, Gnd is ground, Drv is the driver.
-template <int N, int MaxC>
+template <int N, int MaxC, int MaxL = 0>
 struct LinearNet
 {
     static constexpr int Gnd = -1, Drv = -2;
 
     void begin() noexcept
     {
-        nc = 0; gDrv = 0; std::memset (A, 0, sizeof (A)); std::memset (toDrv, 0, sizeof (toDrv));
+        nc = nl = 0; gDrv = 0; std::memset (A, 0, sizeof (A)); std::memset (toDrv, 0, sizeof (toDrv));
     }
     void res (int a, int b, double ohm) noexcept { stamp (a, b, 1.0 / ohm); }
     void cap (int a, int b, double farad, double sr) noexcept
@@ -31,6 +31,12 @@ struct LinearNet
         const double k = farad * sr;
         c[nc].a = a; c[nc].b = b; c[nc].k = k; ++nc;
         stamp (a, b, 1.5 * k);
+    }
+    // an inductor between two nodes of the network, or a node and ground (not the driver)
+    void ind (int a, int b, double henry, double sr) noexcept
+    {
+        l[nl].a = a; l[nl].b = b; l[nl].g = 1.0 / (1.5 * henry * sr); ++nl;
+        stamp (a, b, l[nl - 1].g);
     }
     // current gm * (v[p] - v[q]) flowing into node "into"
     void source (int into, int p, int q, double gm) noexcept { A[into][p] -= gm; A[into][q] += gm; }
@@ -53,7 +59,7 @@ struct LinearNet
         for (int i = 0; i < N; ++i) gIn -= toDrv[i] * vPerU[i];
     }
 
-    void clear() noexcept { for (auto& e : c) e.u1 = e.u2 = 0; std::memset (v, 0, sizeof (v)); std::memset (v0, 0, sizeof (v0)); iIn = 0; }
+    void clear() noexcept { for (auto& e : c) e.u1 = e.u2 = 0; for (auto& e : l) e.i1 = e.i2 = 0; std::memset (v, 0, sizeof (v)); std::memset (v0, 0, sizeof (v0)); iIn = 0; }
 
     // What the capacitors remember. Afterwards the network draws gIn * u + iIn from its driver.
     inline void pre() noexcept
@@ -64,6 +70,12 @@ struct LinearNet
             const double h = c[i].k * (2.0 * c[i].u1 - 0.5 * c[i].u2);
             if (c[i].a >= 0) rhs[c[i].a] += h; else if (c[i].a == Drv) hDrv += h;
             if (c[i].b >= 0) rhs[c[i].b] -= h;
+        }
+        for (int i = 0; i < nl; ++i)
+        {
+            const double h = (2.0 * l[i].i1 - 0.5 * l[i].i2) * (1.0 / 1.5);
+            if (l[i].a >= 0) rhs[l[i].a] -= h;
+            if (l[i].b >= 0) rhs[l[i].b] += h;
         }
         iIn = -hDrv;
         for (int i = 0; i < N; ++i)
@@ -81,6 +93,12 @@ struct LinearNet
             const double a = c[i].a >= 0 ? v[c[i].a] : c[i].a == Drv ? u : 0.0, b = c[i].b >= 0 ? v[c[i].b] : 0.0;
             c[i].u2 = c[i].u1; c[i].u1 = a - b;
         }
+        for (int i = 0; i < nl; ++i)
+        {
+            const double a = l[i].a >= 0 ? v[l[i].a] : 0.0, b = l[i].b >= 0 ? v[l[i].b] : 0.0;
+            const double now = (a - b) * l[i].g + (2.0 * l[i].i1 - 0.5 * l[i].i2) * (1.0 / 1.5);
+            l[i].i2 = l[i].i1; l[i].i1 = now;
+        }
     }
 
     double v[N] {}, v0[N] {}, inv[N][N] {}, gIn = 0, iIn = 0;
@@ -95,8 +113,10 @@ private:
         if (a == Drv) { gDrv += g; if (b >= 0) toDrv[b] += g; }
     }
     struct Cap { int a = Gnd, b = Gnd; double k = 0, u1 = 0, u2 = 0; };
+    struct Coil { int a = Gnd, b = Gnd; double g = 0, i1 = 0, i2 = 0; };
     Cap c[MaxC];
-    int nc = 0;
+    Coil l[MaxL > 0 ? MaxL : 1];
+    int nc = 0, nl = 0;
     double A[N][N] {}, toDrv[N] {}, vPerU[N] {}, gDrv = 0;
 };
 
