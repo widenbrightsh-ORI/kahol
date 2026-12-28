@@ -248,9 +248,32 @@ inline Art echo (const Settings& v, float turn)
     return a;
 }
 
-inline Art room (const Settings& v, float turn)
+// Swells that rise and thin out, with sparks above them. k[3] is the character: bowed waves, light arcs, slow deep hills.
+inline Art shimmer (const Settings& v, float turn)
 {
-    Art a; a.stroke = 3.5f; const bool hall = v.s[0], shim = v.s[1];
+    Art a; const int voice = kahol::bloomOf (v.k[3]); a.stroke = voice == kahol::BloomDark ? 5.0f : voice == kahol::BloomStrings ? 3.2f : 2.4f;
+    const int n = 4 + juce::roundToInt (v.k[0] * 6.0f);
+    const float waves = voice == kahol::BloomStrings ? 2.5f : voice == kahol::BloomAiry ? 1.5f : 0.75f, tall = 10.0f + v.k[1] * 26.0f;
+    for (int i = 0; i < n; ++i)
+    {
+        const float up = std::fmod ((float) i / (float) n + turn * 0.12f, 1.0f), y = 300.0f - up * 215.0f, half = 175.0f * (1.0f - 0.55f * up);
+        const float h = tall * (1.0f - 0.5f * up) * std::sin (up * tau * 0.5f);
+        line (a.path, 61, false, [&] (int j) { const float u = (float) j / 30.0f - 1.0f; return juce::Point<float> (mid + u * half, y - h * std::cos (u * waves * tau * 0.5f + (float) i * 0.9f) * (1.0f - u * u)); });
+    }
+    const int sparks = voice == kahol::BloomAiry ? 16 : voice == kahol::BloomStrings ? 7 : 0;
+    for (int i = 0; i < sparks; ++i)
+    {
+        const float x = 100.0f + (float) ((i * 67) % 210), y = 245.0f - std::fmod ((float) (i * 41) + turn * 60.0f, 190.0f);
+        const float q = (3.0f + v.k[2] * 11.0f) * (0.6f + 0.4f * std::sin ((float) i * 2.0f + turn * 5.0f));
+        a.path.startNewSubPath (x - q, y); a.path.lineTo (x + q, y);
+        a.path.startNewSubPath (x, y - q); a.path.lineTo (x, y + q);
+    }
+    return a;
+}
+
+inline Art room (const Settings& v)
+{
+    Art a; a.stroke = 3.5f; const bool hall = v.s[0];
     const int n = 2 + juce::roundToInt (v.k[0] * 7.0f);
     const float deep = 22.0f + (1.0f - v.k[1]) * 52.0f;
     for (int i = 0; i < n; ++i)
@@ -269,14 +292,6 @@ inline Art room (const Settings& v, float turn)
             const float f = hall && y < 0.0f ? 0.45f : 1.0f;
             a.path.startNewSubPath (mid + x * deep * 1.25f, mid + y * deep * f);
             a.path.lineTo (mid + x * 212.0f, mid + y * 170.0f * f);
-        }
-    if (shim)
-        for (int i = 0; i < 16; ++i)
-        {
-            const float x = 100.0f + (float) ((i * 67) % 210), y = 285.0f - std::fmod ((float) (i * 41) + turn * 60.0f, 230.0f);
-            const float q = (3.0f + v.k[2] * 11.0f) * (0.6f + 0.4f * std::sin ((float) i * 2.0f + turn * 5.0f));
-            a.path.startNewSubPath (x - q, y); a.path.lineTo (x + q, y);
-            a.path.startNewSubPath (x, y - q); a.path.lineTo (x, y + q);
         }
     return a;
 }
@@ -311,7 +326,8 @@ inline Art effect (int id, const Settings& v, float turn)
         case FxSpring:  return spring (v, turn);
         case FxChorus:  return chorus (v, turn);
         case FxEcho:    return echo (v, turn);
-        case FxRoom:    return room (v, turn);
+        case FxShimmer: return shimmer (v, turn);
+        case FxRoom:    return room (v);
         default:        return {};
     }
 }
@@ -325,6 +341,6 @@ inline float pedalTurns (int id, const Settings& v)
 inline float effectTurns (int id, const Settings& v)
 {
     using namespace kahol;
-    return id == FxSway || id == FxChorus ? rate (v.k[0]) : id == FxEcho ? 0.35f / (0.4f + v.k[0]) : id == FxRoom && v.s[1] ? 0.3f : 0.0f;
+    return id == FxSway || id == FxChorus ? rate (v.k[0]) : id == FxEcho ? 0.35f / (0.4f + v.k[0]) : id == FxShimmer ? 0.3f : 0.0f;
 }
 } // namespace pedalart

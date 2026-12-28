@@ -29,7 +29,7 @@ public:
     bool acceptsMidi() const override                       { return false; }
     bool producesMidi() const override                      { return false; }
     bool isMidiEffect() const override                      { return false; }
-    double getTailLengthSeconds() const override            { return 4.0; }
+    double getTailLengthSeconds() const override            { return 10.0; }
 
     int getNumPrograms() override                           { return 1; }
     int getCurrentProgram() override                        { return 0; }
@@ -127,8 +127,8 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void timerCallback() override;
     void processRoom (const kahol::Params& p, float* L, float* R, int n);
-    static juce::uint64 packChain (const kahol::Params& p);
-    static void unpackChain (juce::uint64 packed, kahol::Params& p);
+    static juce::uint64 packRow (const unsigned char* row, int n);
+    static void unpackRow (juce::uint64 packed, unsigned char* row, int n);
     kahol::Params readParams() const;
 
     // ir is the cabinet IR the sound plays through ("builtin:<file>", a file path, or empty for the amp's own cabinet).
@@ -160,19 +160,14 @@ private:
     std::atomic<float>* fp[kahol::NF] {};
     std::atomic<float>* bp[kahol::NB] {};
     std::atomic<float>* ampParam = nullptr;
-    std::atomic<juce::uint64> chain { packChain (kahol::Params()) };
+    std::atomic<juce::uint64> pedalRow { packRow (kahol::Params().pedals, kahol::NumPedals) }, effectRow { packRow (kahol::Params().effects, kahol::NumEffects) };
     std::atomic<unsigned> boardMask { kahol::kDefaultBoard };
 
     kahol::Rig rig;
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler;
     juce::dsp::Convolution roomConv, cabConv;
     kahol::Delay preL, preR;
-    // ROOM's SHIMMER: its own octave-up reverb, layered over the room
-    kahol::Shimmer shimmer;
-    float shimMix = 0.0f;
-    bool shimActive = false;
-    void resetShimmer() { shimmer.clear(); shimActive = false; }
-    juce::AudioBuffer<float> work, wetBuf, shimBuf;
+    juce::AudioBuffer<float> work, wetBuf;
 
     double sr = 48000.0;
     int maxBlock = 512;

@@ -32,7 +32,7 @@ static Params shuffled (KaholProcessor& p)
 {
     auto c = p.getChain();
     std::reverse (std::begin (c.pedals), std::end (c.pedals));
-    std::rotate (std::begin (c.effects), std::begin (c.effects) + 5, std::end (c.effects));   // ROOM first
+    std::rotate (std::begin (c.effects), std::begin (c.effects) + FxRoom, std::end (c.effects));   // ROOM first
     c.board = 1u << PedalCry | 1u << PedalDuo | 1u << PedalVibe;
     for (int i = 0; i < NumPedals; ++i) if (c.b[kPedalOn[i]]) c.board |= 1u << i;
     return c;
@@ -181,6 +181,45 @@ int main (int argc, char** argv)
         check (std::equal (std::begin (old.pedals), std::end (old.pedals), std::begin (standard.pedals)) && std::equal (std::begin (old.effects), std::end (old.effects), std::begin (standard.effects)),
                "an older file gets the standard order");
 
+        // SHIMMER used to be a switch of ROOM: a sound and a session from then get the pedal
+        {
+            const auto was = [] (juce::String t)
+            {
+                for (const char* name : { "shimmer_on", "shimmer_mix", "shimmer_tone" })
+                {
+                    const int at = t.indexOf (juce::String (" ") + name + "=\"");
+                    t = t.substring (0, at) + t.substring (t.indexOf (t.indexOf (at, "\"") + 1, "\"") + 1);
+                }
+                return t.replace ("room_on=\"0\"", "room_on=\"1\"").replace ("<KAHOLSOUND ", "<KAHOLSOUND room_shimmer=\"1\" room_shimtone=\"0.8\" ");
+            };
+            p.deleteUserPreset (hebrew);
+            file.replaceWithText (was (text));
+            p.importUserPresets (file);
+            p.loadUserPreset (hebrew);
+            const auto n = p.getChain();
+            check (n.b[shimOn] && std::abs (n.f[shimTone] - 0.8f) < 0.001f && std::abs (n.f[shimMix] - n.f[roomMix]) < 0.001f, "an older sound with ROOM's shimmer gets the SHIMMER pedal");
+
+            setParam (p, "shimmer.voice", 1.0f);
+            juce::MemoryBlock now, then;
+            p.getStateInformation (now);
+            {
+                KaholProcessor other;
+                other.setStateInformation (now.getData(), (int) now.getSize());
+                check (bloomOf (other.getChain().f[shimVoice]) == BloomDark && other.getChain().b[shimOn], "a session keeps the character of SHIMMER");
+            }
+            auto xml = juce::AudioProcessor::getXmlFromBinary (now.getData(), (int) now.getSize());
+            for (const char* id : { "shimmer_on", "shimmer_mix", "shimmer_tone", "shimmer_bloom", "shimmer_voice" })
+                if (auto* e = xml->getChildByAttribute ("id", id)) xml->removeChildElement (e, true);
+            auto* e = xml->createNewChildElement ("PARAM"); e->setAttribute ("id", "room_shimmer"); e->setAttribute ("value", 1.0);
+            juce::AudioProcessor::copyXmlToBinary (*xml, then);
+            {
+                KaholProcessor other;
+                other.setStateInformation (then.getData(), (int) then.getSize());
+                check (other.getChain().b[shimOn], "an older session with ROOM's shimmer gets the SHIMMER pedal");
+            }
+            setParam (p, "shimmer.on", 0.0f);
+        }
+
         // a pedal that is on always shows
         auto c = p.getChain();
         c.board = 0;
@@ -203,7 +242,7 @@ int main (int argc, char** argv)
         p.setChain (c);
         const auto b = render (p, 400);
         c = p.getChain();
-        std::rotate (std::begin (c.effects), std::begin (c.effects) + 5, std::end (c.effects));
+        std::rotate (std::begin (c.effects), std::begin (c.effects) + FxRoom, std::end (c.effects));
         p.setChain (c);
         const auto d = render (p, 400);
         const double same = difference (a, again), pedals = difference (a, b), room = difference (b, d);
@@ -290,6 +329,20 @@ int main (int argc, char** argv)
         for (int i = 0; i < NumPedals; ++i) setParam (p, kBools[kPedalOn[i]].key, 1.0f);
         for (int i = 0; i < NumEffects; ++i) setParam (p, kBools[kEffectOn[i]].key, 1.0f);
         picture (p, "all-on");
+        {
+            KaholEditor e (p);
+            e.setSize (KaholEditor::baseWidth, KaholEditor::baseHeight);
+            pump (100);
+            auto* pick = all<kahol_ui::Choice> (e).getFirst();
+            const int before = bloomOf (p.getChain().f[shimVoice]);
+            mouse (*pick, 0, 0, 0);   // the middle one
+            check (before == BloomStrings && bloomOf (p.getChain().f[shimVoice]) == BloomAiry, "a click chooses the character of SHIMMER");
+        }
+        for (int i = 0; i < NumBlooms; ++i)
+        {
+            setParam (p, "shimmer.voice", (float) i / (float) (NumBlooms - 1));
+            picture (p, juce::String ("shimmer-") + kBloomNames[i], [] (KaholEditor& e) { card (e, "SHIMMER")->findParentComponentOfClass<kahol_ui::CardRow>()->bringIntoView (FxRoom); });
+        }
         // the furry side of FUZZ: silicon and starved
         setParam (p, "fuzz.si", 1.0f); setParam (p, "fuzz.bias", 0.2f); setParam (p, "sweep.voice", 0.8f);
         picture (p, "fuzz");

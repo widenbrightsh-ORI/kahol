@@ -238,6 +238,61 @@ private:
     std::unique_ptr<APVTS::ButtonAttachment> attachment;
 };
 
+// A choice of several positions in the same pill, all names showing. The parameter is a knob from 0 to 1 that rests at even steps.
+class Choice final : public juce::Component,
+                     public juce::SettableTooltipClient
+{
+public:
+    Choice (APVTS& state, int index, juce::StringArray positions, const PillStyle& s)
+        : names (std::move (positions)), style (s),
+          attachment (*state.getParameter (KaholProcessor::paramId (kFloats[index].key)), [this] (float v) { const int n = juce::roundToInt (v * (float) (names.size() - 1)); if (n != chosen) { chosen = n; repaint(); } })
+    {
+        setTitle (kFloats[index].label);
+        setTooltip (names.joinIntoString (", ", 0, names.size() - 1) + " or " + names[names.size() - 1]);
+        attachment.sendInitialUpdate();
+    }
+
+    void setStyle (const PillStyle& s) { if (! (s == style)) { style = s; repaint(); } }
+    int idealWidth() const { float w = 6.0f; for (const auto& n : names) w += width (n); return (int) std::ceil (w); }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.setColour (style.ground);
+        g.fillRoundedRectangle (getLocalBounds().toFloat(), style.radius);
+        g.setFont (font());
+        for (int i = 0; i < names.size(); ++i)
+        {
+            const auto area = place (i);
+            if (i == chosen) { g.setColour (style.chip); g.fillRoundedRectangle (area, style.chipRadius); }
+            g.setColour (i == chosen ? style.chipText : i == over ? style.text.brighter (0.4f) : style.text);
+            g.drawText (names[i], area, juce::Justification::centred, false);
+        }
+    }
+
+    void mouseMove (const juce::MouseEvent& e) override { hover (at (e.x)); }
+    void mouseExit (const juce::MouseEvent&) override   { hover (-1); }
+    void mouseDown (const juce::MouseEvent& e) override { pick (at (e.x)); }
+    void pick (int i) { attachment.setValueAsCompleteGesture ((float) i / (float) (names.size() - 1)); }
+
+private:
+    juce::Font font() const { return uiFont (style.font, Weight::bold, 0.03f); }
+    float width (const juce::String& words) const { return textWidth (font(), words) + 2.0f * style.pad; }
+    juce::Rectangle<float> place (int i) const
+    {
+        auto r = getLocalBounds().toFloat().reduced (3.0f);
+        const float scale = r.getWidth() / juce::jmax (1.0f, (float) idealWidth() - 6.0f);
+        for (int j = 0; j < i; ++j) r.removeFromLeft (width (names[j]) * scale);
+        return r.removeFromLeft (width (names[i]) * scale);
+    }
+    int at (int x) const { for (int i = 0; i < names.size() - 1; ++i) if ((float) x < place (i).getRight()) return i; return names.size() - 1; }
+    void hover (int i) { if (i != over) { over = i; repaint(); } }
+
+    juce::StringArray names;
+    PillStyle style;
+    int chosen = 0, over = -1;
+    juce::ParameterAttachment attachment;
+};
+
 // The footswitch of a pedal or an effect: a round light in the normal look, a glowing bar on the Dark Side.
 class Footswitch final : public juce::Button
 {
@@ -674,7 +729,8 @@ inline const std::vector<GuideSection>& guideSections()
             { "CHORUS", "Stereo chorus of the seventies: your sound on the left, a slowly moving copy on the right. RATE is the speed, DEPTH how far the pitch moves, MIX how wide it opens. VIBRATO bends the whole sound instead." },
             { "SPRING", "Spring reverb in the style of the sixties outboard units, with two long springs. DWELL is how hard the springs are hit: low is soft and clear, high is dense and drips on every pick." },
             { "ECHO", "Tape echo. Repeats get darker and softer as they go. Turning TIME changes the speed of the tape, so the repeats bend with it. Past 9 on REPEATS the echo feeds itself. 3 HEADS plays a rhythm of three repeats, the last one at TIME. PING bounces between left and right, and with 3 heads spreads them out." },
-            { "ROOM", "Studio reverb, PLATE or HALL. SHIM (shimmer) lays a soft hall over the room, with a warm octave up that slowly blooms out of its tail. S.TONE makes the shimmer darker or brighter. DECAY sets how long it rings." } } },
+            { "SHIMMER", "An octave halo that grows out of your notes and rings on after them. Play gently and it stays thin; dig in and it opens. STRINGS swells like a bow, AIRY is high and wide, DARK is slow and deep. BLOOM is how long a note takes to open, short at 0 and long at 10; TONE makes the halo darker or brighter." },
+            { "ROOM", "Studio reverb, PLATE or HALL. DECAY sets how long it rings." } } },
         { "Sounds, board and banks", 0, {
             { "Sounds", "The list holds the built-in sounds and your own. Save stores everything except INPUT and OUTPUT under a name, the order of the pedals and effects included. Delete is under More." },
             { "Board", "Eight buttons for the sounds you switch between. Click one to load it. To put the current sound on a button, press Store and then the button, or hold the button down." },

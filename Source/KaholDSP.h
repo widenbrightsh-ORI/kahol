@@ -27,7 +27,7 @@ inline float rect (float x) noexcept                     { return std::min (std:
 
 //==============================================================================
 // Parameters. One list drives the engine, the plugin parameters and the editor.
-enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs, FmtEchoMs, FmtHz, FmtRoomS, FmtGate, FmtChorusHz, FmtSemi, FmtSlowHz };
+enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs, FmtEchoMs, FmtHz, FmtRoomS, FmtGate, FmtChorusHz, FmtSemi, FmtSlowHz, FmtBloom };
 
 #define KAHOL_FLOATS(X) \
     X (inGain,      "in.gain",       "INPUT",    0.3333333f, FmtInDb)    \
@@ -116,7 +116,6 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (hstackTreble,"hstack.treble", "TREBLE",   0.5f,       Fmt10)      \
     X (hstackPres,  "hstack.pres",   "PRESENCE", 0.5f,       Fmt10)      \
     X (hstackMaster,"hstack.master", "MASTER",   0.5f,       Fmt10)      \
-    X (roomShimTone,"room.shimtone", "S.TONE",   0.5f,       Fmt10)      \
     X (inTune,      "in.tune",       "TUNE",     0.5f,       FmtSemi)    \
     X (octaSub,     "octa.sub",      "SUB",      0.35f,      Fmt10)      \
     X (octaUp,      "octa.up",       "UP",       0.0f,       Fmt10)      \
@@ -132,7 +131,11 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (sweepVoice,  "sweep.voice",   "VOICE",    0.0f,       Fmt10)      \
     X (fuzzAmt,     "fuzz.fuzz",     "FUZZ",     0.75f,      Fmt10)      \
     X (fuzzBias,    "fuzz.bias",     "BIAS",     0.5f,       Fmt10)      \
-    X (fuzzLevel,   "fuzz.level",    "LEVEL",    0.55f,      Fmt10)
+    X (fuzzLevel,   "fuzz.level",    "LEVEL",    0.55f,      Fmt10)      \
+    X (shimMix,     "shimmer.mix",   "MIX",      0.4f,       Fmt10)      \
+    X (shimBloom,   "shimmer.bloom", "BLOOM",    0.5f,       Fmt10)      \
+    X (shimTone,    "shimmer.tone",  "TONE",     0.5f,       Fmt10)      \
+    X (shimVoice,   "shimmer.voice", "VOICE",    0.0f,       FmtBloom)
 
 #define KAHOL_BOOLS(X) \
     X (liftOn,      "lift.on",      "LIFT",     false, "OFF",    "ON")       \
@@ -162,7 +165,6 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (echoHeads,   "echo.heads",   "HEADS",    false, "1 HEAD", "3 HEADS")  \
     X (roomOn,      "room.on",      "ROOM",     false, "OFF",    "ON")       \
     X (roomHall,    "room.hall",    "TYPE",     false, "PLATE",  "HALL")     \
-    X (roomShimmer, "room.shimmer", "SHIMMER",  false, "PURE",   "SHIM")     \
     X (razorTight,  "razor.tight",  "LOW END",  true,  "OPEN",   "TIGHT")    \
     X (razorBright, "razor.bright", "BRIGHT",   false, "NORMAL", "BRIGHT")   \
     X (ironScoop,   "iron.scoop",   "MIDS",     true,  "FLAT",   "SCOOP")    \
@@ -180,7 +182,8 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (vibeOn,      "vibe.on",      "VIBE",     false, "OFF",    "ON")       \
     X (vibeVib,     "vibe.vib",     "MODE",     false, "CHORUS", "VIBRATO")  \
     X (fuzzOn,      "fuzz.on",      "FUZZ",     false, "OFF",    "ON")       \
-    X (fuzzSi,      "fuzz.si",      "PARTS",    false, "GERMANIUM", "SILICON")
+    X (fuzzSi,      "fuzz.si",      "PARTS",    false, "GERMANIUM", "SILICON") \
+    X (shimOn,      "shimmer.on",   "SHIMMER",  false, "OFF",    "ON")
 
 #define X(e, k, l, d, f) e,
 enum F : int { KAHOL_FLOATS (X) NF };
@@ -216,11 +219,11 @@ inline bool isDarkSideOnly (int amp) noexcept { return amp >= Razor; }
 // player can reorder each row, and the order belongs to the sound. These numbers are only names for the blocks. The arrays in
 // Params hold the order, and their defaults are the order every sound had before it could be changed.
 enum Pedal : int { PedalOcta = 0, PedalCry, PedalFuzz, PedalLift, PedalSweep, PedalAmber, PedalDuo, PedalPhase, PedalVibe, PedalSlap, NumPedals };
-enum Effect : int { FxSqueeze = 0, FxSway, FxSpring, FxChorus, FxEcho, FxRoom, NumEffects };
+enum Effect : int { FxSqueeze = 0, FxSway, FxSpring, FxChorus, FxEcho, FxShimmer, FxRoom, NumEffects };
 static const char* const kPedalKeys[NumPedals] = { "octa", "cry", "fuzz", "lift", "sweep", "amber", "duo", "phase", "vibe", "slap" };
-static const char* const kEffectKeys[NumEffects] = { "comp", "trem", "spring", "chorus", "echo", "room" };
+static const char* const kEffectKeys[NumEffects] = { "comp", "trem", "spring", "chorus", "echo", "shimmer", "room" };
 static constexpr int kPedalOn[NumPedals] = { octaOn, cryOn, fuzzOn, liftOn, sweepOn, amberOn, duoOn, phaseOn, vibeOn, slapOn };
-static constexpr int kEffectOn[NumEffects] = { compOn, tremOn, springOn, chorusOn, echoOn, roomOn };
+static constexpr int kEffectOn[NumEffects] = { compOn, tremOn, springOn, chorusOn, echoOn, shimOn, roomOn };
 // The pedals a sound shows on its board when it does not say. A pedal that is switched on always shows.
 static constexpr unsigned kDefaultBoard = 1u << PedalLift | 1u << PedalSweep | 1u << PedalAmber | 1u << PedalDuo | 1u << PedalSlap;
 
@@ -518,160 +521,12 @@ struct PitchShift
     }
 };
 
-// Octave up for the shimmer. Short-time spectrum, every bin k moves to bin 2k with its phase doubled, which keeps each
-// partial phase-continuous from frame to frame, so the octave is a steady, clean tone (no grain warble).
-// The bin in between takes the mean magnitude and the doubled phase plus pi (neighbouring bins of one partial differ by pi).
-// About 85 ms of latency (4096 at 44.1/48 kHz), which inside a reverb only acts as pre-delay. Junk is about 40 dB under the octave.
-struct OctaveShift
-{
-    int N = 4096, H = 512, fill = 0;
-    float gain = 1.0f;
-    std::vector<float> in, out, win, re, im, yr, yi;
-    void prepare (double sr)
-    {
-        N = sr > 140000 ? 16384 : (sr > 70000 ? 8192 : 4096); H = N / 8;
-        in.assign ((size_t) N, 0.0f); out.assign ((size_t) N, 0.0f); win.resize ((size_t) N);
-        re.assign ((size_t) N, 0.0f); im.assign ((size_t) N, 0.0f); yr.assign ((size_t) N, 0.0f); yi.assign ((size_t) N, 0.0f);
-        for (int i = 0; i < N; ++i) win[(size_t) i] = (float) (0.5 - 0.5 * std::cos (2.0 * kPi * i / N));
-        gain = (1.0f / 3.0f) * 0.871f / (float) N;   // Hann twice at 8x overlap sums to 3; 0.871 (-1.2 dB) brings the octave to the input's level
-        fill = 0;
-    }
-    void clear() { std::fill (in.begin(), in.end(), 0.0f); std::fill (out.begin(), out.end(), 0.0f); fill = 0; }
-    float tick (float x) noexcept
-    {
-        in[(size_t) (N - H + fill)] = x;
-        const float y = out[(size_t) fill];
-        if (++fill == H) { fill = 0; frame(); }
-        return y;
-    }
-    void frame() noexcept
-    {
-        for (int i = 0; i < N; ++i) { re[(size_t) i] = in[(size_t) i] * win[(size_t) i]; im[(size_t) i] = 0.0f; }
-        fftInPlace (re, im, false);
-        std::fill (yr.begin(), yr.end(), 0.0f); std::fill (yi.begin(), yi.end(), 0.0f);
-        const int half = N / 2;
-        for (int k = 1; 2 * k + 1 < half; ++k)
-        {
-            const float ar = re[(size_t) k], ai = im[(size_t) k];
-            const float ma = std::sqrt (ar * ar + ai * ai);
-            if (ma < 1.0e-12f) continue;
-            const float mb = std::sqrt (re[(size_t) k + 1] * re[(size_t) k + 1] + im[(size_t) k + 1] * im[(size_t) k + 1]);
-            const float ur = ar / ma, ui = ai / ma, dr = ur * ur - ui * ui, di = 2.0f * ur * ui;   // unit phasor, doubled
-            yr[(size_t) (2 * k)] = ma * dr; yi[(size_t) (2 * k)] = ma * di;
-            const float mm = 0.5f * (ma + mb);
-            yr[(size_t) (2 * k + 1)] = -mm * dr; yi[(size_t) (2 * k + 1)] = -mm * di;
-        }
-        for (int k = 1; k < half; ++k) { yr[(size_t) (N - k)] = yr[(size_t) k]; yi[(size_t) (N - k)] = -yi[(size_t) k]; }
-        fftInPlace (yr, yi, true);
-        for (int i = 0; i < N; ++i) out[(size_t) i] += yr[(size_t) i] * win[(size_t) i] * gain;
-        std::copy (out.begin() + H, out.end(), out.begin()); std::fill (out.end() - H, out.end(), 0.0f);
-        std::copy (in.begin() + H, in.end(), in.begin());
-    }
-};
+} // namespace kahol
 
-// The shimmer's own reverb: an 8-line feedback delay network behind four short diffusers. No early reflections, an even,
-// dense tail, and 0.25 ms of slow modulation: enough to soften and widen the octaves, while 1 ms would smear them off pitch.
-struct ShimmerVerb
-{
-    static constexpr int K = 8;
-    std::vector<float> line[K]; int len[K] {}, mask[K] {}, w[K] {};
-    float g[K] {}, lp[K] {}, damp = 0.3f, modPh[K] {}, modInc[K] {}, modDepth = 0.0f;
-    std::vector<float> ap[4]; int apLen[4] {}, apW[4] {};
-    double sr = 48000.0;
-    void prepare (double rate)
-    {
-        sr = rate;
-        static const float ms[K] = { 43.7f, 51.1f, 59.3f, 67.9f, 75.1f, 83.3f, 91.7f, 101.3f };
-        static const float hz[K] = { 0.11f, 0.17f, 0.13f, 0.23f, 0.19f, 0.29f, 0.07f, 0.31f };
-        modDepth = (float) (0.00025 * sr);
-        for (int k = 0; k < K; ++k)
-        {
-            len[k] = (int) (ms[k] * 0.001 * sr);
-            int size = 1; while (size < len[k] + (int) modDepth * 2 + 4) size <<= 1;
-            line[k].assign ((size_t) size, 0.0f); mask[k] = size - 1; w[k] = 0; lp[k] = 0.0f;
-            modPh[k] = 0.7f * (float) k; modInc[k] = (float) (2.0 * kPi * hz[k] / sr);
-        }
-        static const float apMs[4] = { 4.77f, 3.59f, 12.73f, 9.31f };
-        for (int i = 0; i < 4; ++i) { apLen[i] = std::max (1, (int) (apMs[i] * 0.001 * sr)); ap[i].assign ((size_t) apLen[i], 0.0f); apW[i] = 0; }
-        setDecay (4.0f, 7000.0f);
-    }
-    void setDecay (float t60, float dampHz)
-    {
-        for (int k = 0; k < K; ++k) g[k] = (float) std::pow (10.0, -3.0 * len[k] / (t60 * sr));
-        setDamp (dampHz);
-    }
-    void setDamp (double dampHz) { damp = (float) std::exp (-2.0 * kPi * dampHz / sr); }
-    void clear()
-    {
-        for (int k = 0; k < K; ++k) { std::fill (line[k].begin(), line[k].end(), 0.0f); lp[k] = 0.0f; }
-        for (int i = 0; i < 4; ++i) std::fill (ap[i].begin(), ap[i].end(), 0.0f);
-    }
-    void tick (float x, float& outL, float& outR) noexcept
-    {
-        for (int i = 0; i < 4; ++i)
-        {
-            float& d = ap[i][(size_t) apW[i]];
-            const float y = d - 0.7f * x; d = x + 0.7f * y; x = y;
-            if (++apW[i] >= apLen[i]) apW[i] = 0;
-        }
-        float o[K], sum = 0.0f;
-        for (int k = 0; k < K; ++k)
-        {
-            modPh[k] += modInc[k]; if (modPh[k] > 2.0f * (float) kPi) modPh[k] -= 2.0f * (float) kPi;
-            const float pos = (float) w[k] - ((float) len[k] - modDepth * (1.0f + std::sin (modPh[k]))) + (float) (mask[k] + 1);
-            const int i0 = (int) pos; const float fr = pos - (float) i0;
-            const float a = line[k][(size_t) (i0 & mask[k])], b = line[k][(size_t) ((i0 + 1) & mask[k])];
-            const float v = (a + fr * (b - a)) * g[k];
-            lp[k] = v + damp * (lp[k] - v); o[k] = lp[k]; sum += o[k];
-        }
-        outL = 0.5f * (o[0] - o[2] + o[4] - o[6]); outR = 0.5f * (o[1] - o[3] + o[5] - o[7]);
-        const float hh = sum * (2.0f / K);   // Householder feedback
-        for (int k = 0; k < K; ++k)
-        {
-            line[k][(size_t) w[k]] = o[k] - hh + ((k & 1) ? -0.5f * x : 0.5f * x);
-            w[k] = (w[k] + 1) & mask[k];
-        }
-    }
-};
+#include "ShimmerPedal.h"
 
-// SHIMMER: a soft hall with the octave growing out of its tail. The dry signal only feeds the reverb; the octave shifter sits
-// in the feedback path, so the first octave blooms in slowly behind the note instead of sounding as a clear copy, and the
-// next octave up is much quieter again. Band-limited before the shifter (300 Hz to 3.5 kHz) and after it (5 kHz), so the
-// octaves stay warm and never glassy, and sound the same at any sample rate.
-struct Shimmer
+namespace kahol
 {
-    OctaveShift oct; ShimmerVerb verb;
-    Biquad hp, lpIn, lpOut;
-    float prev = 0, fb = 0.4f;
-    void prepare (double sr)
-    {
-        oct.prepare (sr); verb.prepare (sr); rate = sr; tone = 0.5f; dampHz = 5000.0;
-        hp.set (Biquad::HP, sr, 300.0, -3.0); lpIn.set (Biquad::LP, sr, kLpIn, -3.0); lpOut.set (Biquad::LP, sr, kLpOut, -3.0);
-        clear();
-    }
-    static constexpr double kLpIn = 3500.0, kLpOut = 5000.0;
-    double rate = 48000.0, dampHz = 5000.0; float tone = 0.5f;
-    // S.TONE: 0 is dark (the octave rolled off from about 2 kHz), 0.5 is the default, 1 is bright (to about 11 kHz).
-    void setTone (float t)
-    {
-        if (std::fabs (t - tone) < 1.0e-3f) return;
-        tone = t;
-        const double out = kLpOut * std::pow (2.0, (t - 0.5) * 2.4);
-        lpIn.set (Biquad::LP, rate, out * (kLpIn / kLpOut), -3.0); lpOut.set (Biquad::LP, rate, out, -3.0);
-        dampHz = out; verb.setDamp (out);
-    }
-    void clear() { oct.clear(); verb.clear(); hp.reset(); lpIn.reset(); lpOut.reset(); prev = 0.0f; }
-    // decay is the ROOM DECAY knob, 0 to 1
-    void setDecay (float decay) { verb.setDecay (3.0f + 7.0f * decay, (float) dampHz); fb = kFb0 + kFb1 * decay; }
-    static constexpr float kFb0 = 0.42f, kFb1 = 0.15f, kDry = 0.7f;
-    void tick (float x, float& outL, float& outR) noexcept
-    {
-        const float up = (float) lpOut.tick (oct.tick ((float) lpIn.tick (hp.tick (prev))));
-        verb.tick (kDry * x + fb * up, outL, outR);
-        prev = std::tanh (0.5f * (outL + outR));
-    }
-};
-
 // Calibration builds may rewrite the voicings while they fit them.
 #ifdef KAHOL_CALIBRATE
  #define KAHOL_TUNABLE static inline
@@ -776,7 +631,7 @@ public:
     {
         srB = baseSampleRate; srF = baseSampleRate * oversampleFactor; osFactor = std::max (1, oversampleFactor);
         tuneShift.prepare (srF);
-        leveler.prepare (srB); sway.prepare (srB); tank.prepare (srB); ensemble.prepare (srB); echo.prepare (srB);
+        leveler.prepare (srB); sway.prepare (srB); tank.prepare (srB); ensemble.prepare (srB); echo.prepare (srB); shimmer.prepare (srB);
         octa.prepare (srF); wah.prepare (srF); fuzz.prepare (srF); sweep.prepare (srF); amber.prepare (srF); midDrive.prepare (srF);
         openDrive.prepare (srF); phaser.prepare (srF); vibe.prepare (srF); slap.prepare (srF);
         springGain = springGainTable (srB);
@@ -1062,6 +917,16 @@ public:
                 float a, b;
                 echo.tick (0.5f * (l + r), a, b);
                 l += mEcho * fEchoWet * a; r += mEcho * fEchoWet * b;
+            }
+            break;
+
+            case FxShimmer:
+            // SHIMMER
+            if (mShimmer > 0.0f)
+            {
+                float a, b;
+                shimmer.tick (0.5f * (l + r), a, b);
+                l += mShimmer * fShimmerWet * a; r += mShimmer * fShimmerWet * b;
             }
             break;
 
@@ -1549,6 +1414,11 @@ private:
             fEchoWet = p[echoMix] * lerp (0.9f, 1.25f, b[echoPing] * (1.0f - b[echoHeads]));
         }
 
+        // SHIMMER. The character is a choice, so it is read as it was set and not on its way there.
+        shimmer.set (bloomOf (tgt.f[shimVoice]), p[shimBloom], p[shimTone]);
+        if (wakes (mShimmer, shimOn)) shimmer.clear();
+        fShimmerWet = kShimmerLevel * std::pow (p[shimMix], 1.4f);
+
         // ROOM (applied by the wrapper)
         mRoom = b[roomOn];
         fRoomWet = std::pow (p[roomMix], 1.4f) * lerp (1.2f, 0.88f, b[roomHall]);
@@ -1571,7 +1441,7 @@ private:
     float inPeak = 0, outPeak = 0;
 
     // the order in use, and the short dip around a change of it
-    unsigned char pedalOrder[NumPedals] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }, effectOrder[NumEffects] { 0, 1, 2, 3, 4, 5 };
+    unsigned char pedalOrder[NumPedals] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }, effectOrder[NumEffects] { 0, 1, 2, 3, 4, 5, 6 };
     bool pedalSwap = false, effectSwap = false, freshF = true, freshB = true;   // fresh: nothing has sounded yet, so no dip
     float pedalFade = 1, effectFade = 1, fadeStepF = 1, fadeStepB = 1;
     float cfStart[NF] {}, cbStart[NB] {};   // the smoothing as the block began
@@ -1597,12 +1467,13 @@ private:
     float fAmpLevel = 1;
 
     // back
-    Leveler leveler; Sway sway; SpringTank tank; Ensemble ensemble; TapeEcho echo;
+    Leveler leveler; Sway sway; SpringTank tank; Ensemble ensemble; TapeEcho echo; ShimmerPedal shimmer;
     Biquad springToneL, springToneR;
     std::vector<float> springGain;
     float mComp = 0, fCompOut = 1, mTrem = 0, mSpring = 0, fSpringWet = 0;
     float mChorus = 0, bVib = 0, fChorusWet = 0, fChorusDry = 1, fChorusCross = 0, fChorusOut = 1, fVibWet = 0;
-    float mEcho = 0, fEchoWet = 0;
+    float mEcho = 0, fEchoWet = 0, mShimmer = 0, fShimmerWet = 0;
+    static constexpr float kShimmerLevel = 2.0f;
     float mRoom = 0, fRoomWet = 0, fRoomPre = .006f;
     float fMaster = 1, masterCur = 1;
 };
@@ -1664,8 +1535,8 @@ inline const std::vector<Preset>& presets()
         { "Iron Sludge", Iron, { { ironGain, .82f }, { ironBass, .62f }, { ironMid, .4f }, { ironTreble, .5f }, { roomMix, .12f }, { roomDecay, .3f } }, { { springOn, false }, { roomOn, true } } },
         { "Velvet Crunch", Velvet, { { velvetGain, .3f }, { velvetMid, .58f }, { velvetTreble, .55f }, { roomMix, .15f }, { roomDecay, .25f } }, { { springOn, false }, { roomOn, true } } },
         { "Dark Blend", Blend, { { razorGain, .6f }, { ironGain, .6f }, { velvetGain, .55f }, { roomMix, .12f }, { roomDecay, .2f } }, { { springOn, false }, { roomOn, true } } },
-        { "Shimmer Lead", Velvet, { { velvetGain, .62f }, { velvetMid, .62f }, { echoTime, .6f }, { echoFb, .35f }, { echoMix, .2f }, { roomMix, .32f }, { roomDecay, .65f } },
-                                  { { velvetLong, true }, { springOn, false }, { echoOn, true }, { echoPing, true }, { roomOn, true }, { roomHall, true }, { roomShimmer, true } } },
+        { "Shimmer Lead", Velvet, { { velvetGain, .62f }, { velvetMid, .62f }, { echoTime, .6f }, { echoFb, .35f }, { echoMix, .2f }, { shimMix, .4f }, { roomMix, .2f }, { roomDecay, .4f } },
+                                  { { velvetLong, true }, { springOn, false }, { echoOn, true }, { echoPing, true }, { roomOn, true }, { roomHall, true }, { shimOn, true } } },
         // Dark Side bank B
         { "Hot Stack Rhythm", HiStack, { { hstackGain, .6f }, { hstackBass, .55f }, { hstackMid, .52f }, { hstackTreble, .56f }, { hstackPres, .55f }, { roomMix, .1f }, { roomDecay, .15f } },
                                        { { springOn, false }, { roomOn, true } } },
@@ -1764,6 +1635,7 @@ inline void formatValue (Fmt fmt, float v, char* out, size_t n)
         case FmtChorusHz: std::snprintf (out, n, "%.2f Hz", (double) chorusHz (v)); break;
         case FmtSlowHz:  std::snprintf (out, n, "%.2f Hz", (double) expo (0.08f, 6.0f, v)); break;
         case FmtRoomS:   std::snprintf (out, n, "%.1f s", (double) lerp (0.6f, 4.5f, v)); break;
+        case FmtBloom:   std::snprintf (out, n, "%s", kBloomNames[bloomOf (v)]); break;
         case FmtSemi:    { const int st = semitonesOf (v); if (st == 0) std::snprintf (out, n, "0"); else std::snprintf (out, n, "%+d", st); } break;
         case FmtGate:    if (v < 0.01f) std::snprintf (out, n, "OFF"); else std::snprintf (out, n, "%.1f", (double) (v * 10.0f)); break;
         case Fmt10:

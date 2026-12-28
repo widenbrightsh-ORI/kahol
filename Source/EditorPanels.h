@@ -16,6 +16,8 @@ struct CardDef
     const char* name; int on;
     juce::uint32 colour; bool darkInk; juce::uint32 ink, glow;
     std::vector<int> knobs, switches;    // the first knob is the big one
+    int choice = -1;                     // a parameter with several named positions, in place of the switches
+    juce::StringArray positions {};
 };
 
 inline const std::vector<CardDef>& pedalDefs()   // by kahol::Pedal
@@ -42,7 +44,8 @@ inline const std::vector<CardDef>& effectDefs()   // by kahol::Effect
         { FxSpring,  "SPRING",  springOn, 0xff0e7fa6, false, 0xffffffff, 0xff4cc9f2, { springMix, springDwell, springTone, springDecay }, {} },
         { FxChorus,  "CHORUS",  chorusOn, 0xffa9b4f2, true,  0xff10163a, 0xffb4c0ff, { chorusRate, chorusDepth, chorusMix }, { chorusVib } },
         { FxEcho,    "ECHO",    echoOn,   0xffe4573d, true,  0xff1c0500, 0xffff7a5c, { echoTime, echoFb, echoTone, echoMix }, { echoHeads, echoPing } },
-        { FxRoom,    "ROOM",    roomOn,   0xff5a4fa8, false, 0xffffffff, 0xffa79bff, { roomMix, roomDecay, roomShimTone }, { roomHall, roomShimmer } } };
+        { FxShimmer, "SHIMMER", shimOn,   0xffead9b0, true,  0xff241a02, 0xffffdf9a, { shimMix, shimBloom, shimTone }, {}, shimVoice, { kBloomNames, NumBlooms } },
+        { FxRoom,    "ROOM",    roomOn,   0xff5a4fa8, false, 0xffffffff, 0xffa79bff, { roomMix, roomDecay }, { roomHall } } };
     return defs;
 }
 
@@ -68,6 +71,12 @@ public:
             auto* w = switches.add (new Switch (s, b, d.switches.size() == 1, PillStyle()));
             w->onWidthChange = [this] { placeSwitches(); };
             addAndMakeVisible (*w);
+        }
+        if (d.choice >= 0)
+        {
+            knobValues[3] = s.getRawParameterValue (KaholProcessor::paramId (kFloats[d.choice].key));   // the drawing sees it as a fourth knob
+            choice = std::make_unique<Choice> (s, d.choice, d.positions, PillStyle());
+            addAndMakeVisible (*choice);
         }
         footswitch.onStateChange = [this] { restyle(); };
         addAndMakeVisible (footswitch);
@@ -107,6 +116,7 @@ public:
         w.text = on ? (pal.side ? juce::Colour (0xffc9c3c7) : juce::Colour (def.ink)) : pal.offPillText;
         w.radius = pal.side ? 2.0f : 13.0f; w.chipRadius = pal.side ? 1.0f : 10.0f;
         for (auto* s : switches) s->setStyle (w);
+        if (choice != nullptr) choice->setStyle (w);
         repaint();
         if (auto* row = getParentComponent()) row->repaint();   // the shadow lies on the row
     }
@@ -115,7 +125,7 @@ public:
     void follow (float dt)
     {
         pedalart::Settings now;
-        for (size_t i = 0; i < def.knobs.size(); ++i) now.k[i] = knobValues[i]->load();
+        for (size_t i = 0; i < knobValues.size(); ++i) if (knobValues[i] != nullptr) now.k[i] = knobValues[i]->load();
         for (size_t i = 0; i < def.switches.size(); ++i) now.s[i] = switchValues[i]->load() > 0.5f;
         const float step = isOn() ? dt * (pedal ? pedalart::pedalTurns (def.id, now) : pedalart::effectTurns (def.id, now)) : 0.0f;
         if (now == settings && step <= 0.0f && ! art.path.isEmpty()) return;
@@ -172,12 +182,14 @@ public:
     void resized() override
     {
         footswitch.setBounds (getWidth() - 46, 8, 40, 40);
-        const int big = pedal && getWidth() >= 196 ? 88 : 74, top = 50, bottom = getHeight() - 48;
+        const bool tight = isTight();
+        const int big = tight ? 62 : pedal && getWidth() >= 196 ? 88 : 74, dial = tight ? 28 : 34, top = tight ? 54 : 50, bottom = getHeight() - 48;
+        const int inset = tight ? 5 : 8;
         main.setDialSize (big);
-        main.setBounds (8, top, big + 12, big + 34);
-        const int x = 14 + big + 10, step = juce::jmin (39, (bottom - top + 5) / juce::jmax (1, small.size()));
+        main.setBounds (inset, top, big + 12, big + 34);
+        const int x = inset + 6 + big + (tight ? 4 : 10), step = juce::jmin (39, (bottom - top + 5) / juce::jmax (1, small.size()));
         int y = (top + bottom) / 2 - (step * small.size() - 5) / 2;
-        for (auto* k : small) { k->setBounds (x, y, getWidth() - x - 4, 34); y += step; }
+        for (auto* k : small) { k->setDialSize (dial); k->setBounds (x, y, getWidth() - x - (tight ? 1 : 4), 34); y += step; }
         placeSwitches();
     }
 
@@ -194,7 +206,8 @@ public:
     const pedalart::Art& drawing() const { return art; }
 
 private:
-    juce::Font nameFont() const { return displayFont (pal.side ? 27.0f : getWidth() < 180 && def.name[5] != 0 ? 17.0f : 19.0f, pal.side); }
+    bool isTight() const { return getWidth() < 178; }   // seven effects share the row: smaller dials
+    juce::Font nameFont() const { return displayFont (pal.side ? (isTight() ? 25.0f : 27.0f) : isTight() ? 15.5f : getWidth() < 180 && def.name[5] != 0 ? 17.0f : 19.0f, pal.side); }
 
     void setGrip (bool g)
     {
@@ -206,8 +219,9 @@ private:
 
     void placeSwitches()
     {
-        int x = 14;
+        int x = isTight() ? 9 : 14;
         for (auto* s : switches) { s->setBounds (x, getHeight() - 40, s->idealWidth(), 26); x += s->idealWidth() + 5; }
+        if (choice != nullptr) choice->setBounds (isTight() ? 5 : 9, getHeight() - 40, juce::jmin (getWidth() - (isTight() ? 10 : 18), choice->idealWidth()), 26);
     }
 
     std::array<std::atomic<float>*, 4> knobValues {};
@@ -217,6 +231,7 @@ private:
     Knob main;
     juce::OwnedArray<Knob> small;
     juce::OwnedArray<Switch> switches;
+    std::unique_ptr<Choice> choice;
     pedalart::Settings settings;
     pedalart::Art art;
     float turn = 0.0f;
@@ -230,7 +245,7 @@ class CardRow final : public juce::Component,
                       private juce::Timer
 {
 public:
-    CardRow (APVTS& state, const std::vector<CardDef>& defs, bool pedals, const Palette& p) : pal (p)
+    CardRow (APVTS& state, const std::vector<CardDef>& defs, bool pedals, const Palette& p) : pal (p), narrowest (pedals ? 182.0f : 150.0f)
     {
         setInterceptsMouseClicks (false, true);
         for (const auto& d : defs)
@@ -348,7 +363,7 @@ private:
     float share() const
     {
         const int n = juce::jmax (1, shown.size());
-        return juce::jlimit (182.0f, 300.0f, (float) (viewWidth() - gap * (n - 1)) / (float) n);
+        return juce::jlimit (narrowest, 300.0f, (float) (viewWidth() - gap * (n - 1)) / (float) n);
     }
     int cardWidth() const { return juce::roundToInt (share()); }
     float pitch() const { return share() + (float) gap; }
@@ -447,6 +462,7 @@ private:
     }
 
     const Palette& pal;
+    const float narrowest;   // a row with more cards than fit at this width scrolls
     juce::OwnedArray<Card> cards;   // by id
     juce::Array<int> shown;
     float scroll = 0.0f, dragX = 0.0f;

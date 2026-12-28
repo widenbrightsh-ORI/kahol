@@ -4,15 +4,12 @@
 
 namespace
 {
-// the shimmer layer's level against the room it sits on
-constexpr float kShimLevel = 1.0f;
-
 juce::String prettyName (const char* key)
 {
     static const std::pair<const char*, const char*> groups[] = {
         { "in", "Input" }, { "out", "Output" }, { "lift", "Lift" }, { "sweep", "Sweep" }, { "amber", "Amber" }, { "duo", "Duo" },
         { "slap", "Slap" }, { "glass", "Glass" }, { "head", "Headroom" }, { "edge", "Edge" }, { "stack", "Stack" }, { "hstack", "Dark Stack" }, { "razor", "Razor" }, { "iron", "Iron" }, { "velvet", "Velvet" }, { "blend", "Blend" }, { "trio", "Trio" }, { "amp", "Amp" },
-        { "cab", "Mic" }, { "octa", "Octa" }, { "cry", "Cry" }, { "fuzz", "Fuzz" }, { "phase", "Phase" }, { "vibe", "Vibe" }, { "comp", "Squeeze" }, { "trem", "Sway" }, { "chorus", "Chorus" }, { "spring", "Spring" }, { "echo", "Echo" }, { "room", "Room" }
+        { "cab", "Mic" }, { "octa", "Octa" }, { "cry", "Cry" }, { "fuzz", "Fuzz" }, { "phase", "Phase" }, { "vibe", "Vibe" }, { "comp", "Squeeze" }, { "trem", "Sway" }, { "chorus", "Chorus" }, { "spring", "Spring" }, { "echo", "Echo" }, { "shimmer", "Shimmer" }, { "room", "Room" }
     };
     const auto k = juce::String (key);
     const auto group = k.upToFirstOccurrenceOf (".", false, false);
@@ -98,7 +95,8 @@ kahol::Params KaholProcessor::readParams() const
     for (int i = 0; i < kahol::NB; ++i) p.b[i] = bp[i]->load (std::memory_order_relaxed) > 0.5f;
     p.amp = juce::jlimit (0, kahol::NumAmps - 1, (int) std::lround (ampParam->load (std::memory_order_relaxed)));
     p.cabBypass = cabIrActive.load (std::memory_order_relaxed);
-    unpackChain (chain.load (std::memory_order_relaxed), p);
+    unpackRow (pedalRow.load (std::memory_order_relaxed), p.pedals, kahol::NumPedals);
+    unpackRow (effectRow.load (std::memory_order_relaxed), p.effects, kahol::NumEffects);
     p.board = boardMask.load (std::memory_order_relaxed);
     return p;
 }
@@ -127,9 +125,6 @@ void KaholProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     roomConv.prepare ({ sampleRate, (juce::uint32) maxBlock, 2 });
     cabConv.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
     roomConv.reset(); cabConv.reset();
-    shimmer.prepare (sampleRate);
-    shimBuf.setSize (2, maxBlock, false, true, true);
-    resetShimmer();
     roomActive = false;
 
     prepared = true;
@@ -237,7 +232,7 @@ void KaholProcessor::processRoom (const kahol::Params& p, float* L, float* R, in
     const float amount = rig.roomAmount();
     if (amount > 0.0f)
     {
-        if (! roomActive) { roomConv.reset(); preL.clear(); preR.clear(); resetShimmer(); roomActive = true; }
+        if (! roomActive) { roomConv.reset(); preL.clear(); preR.clear(); roomActive = true; }
         const float pre = juce::jmax (1.0f, rig.roomPreSeconds() * (float) sr), wet = amount * rig.roomWetGain();
         float* wl = wetBuf.getWritePointer (0);
         float* wr = wetBuf.getWritePointer (1);
@@ -246,28 +241,10 @@ void KaholProcessor::processRoom (const kahol::Params& p, float* L, float* R, in
             wl[i] = preL.read (pre); preL.write (L[i]);
             wr[i] = preR.read (pre); preR.write (R[i]);
         }
-        // SHIMMER: a clean octave-up reverb of its own (kahol::Shimmer), fed by the same pre-delayed signal and laid over the room.
-        // It keeps running for its tail when switched off, and is cleared once that has faded.
-        const float shim = p.b[kahol::roomShimmer] ? 1.0f : 0.0f;
-        shimMix += (shim - shimMix) * juce::jmin (1.0f, (float) n / (0.05f * (float) sr));
-        const bool shimRun = shim > 0.0f || shimActive;
-        float* sl = shimBuf.getWritePointer (0);
-        float* sr2 = shimBuf.getWritePointer (1);
-        if (shimRun)
-        {
-            if (! shimActive) { shimmer.clear(); shimActive = true; }
-            shimmer.setTone (p.f[kahol::roomShimTone]);
-            shimmer.setDecay (p.f[kahol::roomDecay]);
-            float peak = 0.0f;
-            for (int i = 0; i < n; ++i) { shimmer.tick (shimMix * 0.5f * (wl[i] + wr[i]), sl[i], sr2[i]); peak = juce::jmax (peak, std::abs (sl[i])); }
-            if (shim == 0.0f && shimMix < 1.0e-4f && peak < 1.0e-6f) resetShimmer();
-        }
         float* wetChannels[2] = { wl, wr };
         juce::dsp::AudioBlock<float> wetBlock (wetChannels, 2, (size_t) n);
         juce::dsp::ProcessContextReplacing<float> context (wetBlock);
         roomConv.process (context);
-        if (shimRun)
-            for (int i = 0; i < n; ++i) { wl[i] += kShimLevel * sl[i]; wr[i] += kShimLevel * sr2[i]; }
         for (int i = 0; i < n; ++i) { L[i] += wet * wl[i]; R[i] += wet * wr[i]; }
     }
     else
@@ -330,19 +307,17 @@ void KaholProcessor::applySound (const kahol::Params& target)
 
 //==============================================================================
 // The order of the chain. It is part of the sound but not a host parameter: nothing sensible can be automated about it.
-// It travels to the audio thread as one number, four bits for each place: the ten pedals first, then the six effects. That fills it.
-juce::uint64 KaholProcessor::packChain (const kahol::Params& p)
+// Each row travels to the audio thread as one number, four bits for each place, so a row always arrives whole.
+juce::uint64 KaholProcessor::packRow (const unsigned char* row, int n)
 {
     juce::uint64 packed = 0;
-    for (int i = 0; i < kahol::NumPedals; ++i) packed |= (juce::uint64) p.pedals[i] << (4 * i);
-    for (int i = 0; i < kahol::NumEffects; ++i) packed |= (juce::uint64) p.effects[i] << (4 * (kahol::NumPedals + i));
+    for (int i = 0; i < n; ++i) packed |= (juce::uint64) row[i] << (4 * i);
     return packed;
 }
 
-void KaholProcessor::unpackChain (juce::uint64 packed, kahol::Params& p)
+void KaholProcessor::unpackRow (juce::uint64 packed, unsigned char* row, int n)
 {
-    for (int i = 0; i < kahol::NumPedals; ++i) p.pedals[i] = (unsigned char) ((packed >> (4 * i)) & 15);
-    for (int i = 0; i < kahol::NumEffects; ++i) p.effects[i] = (unsigned char) ((packed >> (4 * (kahol::NumPedals + i))) & 15);
+    for (int i = 0; i < n; ++i) row[i] = (unsigned char) ((packed >> (4 * i)) & 15);
 }
 
 void KaholProcessor::setChain (const kahol::Params& p)
@@ -350,9 +325,10 @@ void KaholProcessor::setChain (const kahol::Params& p)
     unsigned shown = p.board;
     const auto now = readParams();
     for (int i = 0; i < kahol::NumPedals; ++i) if (now.b[kahol::kPedalOn[i]]) shown |= 1u << i;
-    const auto packed = packChain (p);
-    const bool changed = packed != chain.load() || shown != boardMask.load();
-    chain.store (packed);
+    const auto pedals = packRow (p.pedals, kahol::NumPedals), effects = packRow (p.effects, kahol::NumEffects);
+    const bool changed = pedals != pedalRow.load() || effects != effectRow.load() || shown != boardMask.load();
+    pedalRow.store (pedals);
+    effectRow.store (effects);
     boardMask.store (shown);
     if (changed) updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
 }
@@ -514,6 +490,10 @@ juce::File KaholProcessor::presetFile (const juce::String& name)
     return legal.isEmpty() ? juce::File() : dataFolder().getChildFile ("Presets").getChildFile (legal + ".kahol");
 }
 
+// The shimmer used to be a switch and a tone knob of ROOM. A sound saved then with it on gets the pedal instead, about as loud.
+static const char* const oldShimmerOn = "room_shimmer";
+static const char* const oldShimmerTone = "room_shimtone";
+
 std::unique_ptr<juce::XmlElement> KaholProcessor::soundToXml (const Sound& sound)
 {
     auto xml = std::make_unique<juce::XmlElement> ("KAHOLSOUND");
@@ -550,6 +530,12 @@ bool KaholProcessor::soundFromXml (const juce::XmlElement& xml, Sound& sound)
     {
         const auto id = paramId (kahol::kBools[i].key);
         if (xml.hasAttribute (id)) sound.p.b[i] = xml.getIntAttribute (id) != 0;
+    }
+    if (xml.getIntAttribute (oldShimmerOn) != 0 && ! xml.hasAttribute (paramId (kahol::kBools[kahol::shimOn].key)))
+    {
+        sound.p.b[kahol::shimOn] = sound.p.b[kahol::roomOn];
+        sound.p.f[kahol::shimMix] = sound.p.f[kahol::roomMix];
+        sound.p.f[kahol::shimTone] = juce::jlimit (0.0f, 1.0f, (float) xml.getDoubleAttribute (oldShimmerTone, 0.5));
     }
     rowFromText (xml.getStringAttribute ("pedalOrder"), kahol::kPedalKeys, sound.p.pedals, kahol::NumPedals);
     rowFromText (xml.getStringAttribute ("effectOrder"), kahol::kEffectKeys, sound.p.effects, kahol::NumEffects);
@@ -1117,9 +1103,21 @@ void KaholProcessor::setStateInformation (const void* data, int sizeInBytes)
             }
             xml->removeChildElement (e, true);
         }
-        const auto state = juce::ValueTree::fromXml (*xml);
+        auto state = juce::ValueTree::fromXml (*xml);
         if (! state.isValid() || ! state.hasType (apvts.state.getType())) return;
 
+        {
+            auto find = [&state] (const juce::String& id) { return state.getChildWithProperty ("id", id); };
+            auto set = [&] (const char* key, float v) { juce::ValueTree t ("PARAM"); t.setProperty ("id", paramId (key), nullptr); t.setProperty ("value", v, nullptr); state.appendChild (t, nullptr); };
+            const auto old = find (oldShimmerOn);
+            const juce::String on = paramId (kahol::kBools[kahol::shimOn].key);
+            if (old.isValid() && (float) old.getProperty ("value") > 0.5f && ! find (on).isValid())
+            {
+                set (kahol::kBools[kahol::shimOn].key, (float) find (paramId (kahol::kBools[kahol::roomOn].key)).getProperty ("value", 0.0f));
+                set (kahol::kFloats[kahol::shimMix].key, (float) find (paramId (kahol::kFloats[kahol::roomMix].key)).getProperty ("value", 0.4f));
+                set (kahol::kFloats[kahol::shimTone].key, (float) find (oldShimmerTone).getProperty ("value", 0.5f));
+            }
+        }
         apvts.replaceState (state);
         {
             auto p = readParams();
@@ -1127,7 +1125,8 @@ void KaholProcessor::setStateInformation (const void* data, int sizeInBytes)
             rowFromText (state.getProperty ("effectOrder").toString(), kahol::kEffectKeys, p.effects, kahol::NumEffects);
             p.board = state.hasProperty ("pedalBoard") ? boardFromText (state.getProperty ("pedalBoard").toString()) : kahol::kDefaultBoard;
             for (int i = 0; i < kahol::NumPedals; ++i) if (p.b[kahol::kPedalOn[i]]) p.board |= 1u << i;
-            chain.store (packChain (p));
+            pedalRow.store (packRow (p.pedals, kahol::NumPedals));
+            effectRow.store (packRow (p.effects, kahol::NumEffects));
             boardMask.store (p.board);
         }
         {

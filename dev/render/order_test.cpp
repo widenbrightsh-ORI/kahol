@@ -87,7 +87,7 @@ int main (int argc, char** argv)
         bool finite = true; double least = 1e9; std::mt19937 rng (3);
         for (int t = 0; t < 40; ++t)
         {
-            Params p; for (int b : { compOn, tremOn, springOn, chorusOn, echoOn, liftOn, sweepOn, slapOn, octaOn, vibeOn, fuzzOn }) p.b[b] = true;
+            Params p; for (int b : { compOn, tremOn, springOn, chorusOn, echoOn, shimOn, liftOn, sweepOn, slapOn, octaOn, vibeOn, fuzzOn }) p.b[b] = true;
             p.f[echoFb] = p.f[slapFb] = 1.0f;
             std::shuffle (p.effects, p.effects + NumEffects, rng); std::shuffle (p.pedals, p.pedals + NumPedals, rng);
             run (p, bL, bR); double e = 0; for (size_t i = 0; i < bL.size(); ++i) { finite = finite && std::isfinite (bL[i]) && std::isfinite (bR[i]); e += std::fabs (bL[i] - bR[i]); }

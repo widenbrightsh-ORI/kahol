@@ -67,7 +67,7 @@ int main (int argc, char** argv)
 
     const double sr = 48000; const int n = (int) sr * 10; std::vector<float> x ((size_t) n), L (x), R (x);
     for (int i = 0; i < n; ++i) x[(size_t) i] = 0.2f * (float) (std::sin (i * 0.03) + std::sin (i * 0.041)) * std::exp (-(float) (i % 24000) / 9000.0f);
-    const int on[] = { -1, compOn, tremOn, springOn, chorusOn, echoOn }; double base = 0;
+    const int on[] = { -1, compOn, tremOn, springOn, chorusOn, echoOn, shimOn }; double base = 0;
     for (int e : on)
     {
         Params p; p.b[springOn] = false; if (e >= 0) p.b[e] = true;
