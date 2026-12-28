@@ -669,11 +669,11 @@ inline const std::vector<GuideSection>& guideSections()
             { "Distance", "Further away means less bass and more air." },
             { "IR", "The list holds the amp's own cabinet and the built-in impulse responses, and Load IR opens a file of your own. The microphone is part of an IR, so Position and Distance rest while one is in use." } } },
         { "Effects, after the microphone", 1, {
-            { "SQUEEZE", "Compressor. Evens out the dynamics and adds sustain. It also hides some of the touch response, so go easy on it with edge-of-breakup sounds." },
-            { "SWAY", "Tremolo. AMP is the classic volume wobble; HARMONIC moves the lows and highs against each other for a softer swirl." },
-            { "CHORUS", "Stereo chorus: two copies of the sound, slightly delayed and gently detuned, one to each side. RATE is the speed of the sweep, DEPTH how far it detunes." },
-            { "SPRING", "Spring reverb in the style of the sixties combos." },
-            { "ECHO", "Clean delay. PING bounces the repeats between left and right." },
+            { "SQUEEZE", "Optical compressor. It grabs gently and lets go in two steps, so notes bloom and sustain. SQUEEZE is how much, and the loudness stays put; 3 to 4 only smooths, past 7 it holds everything. The harder you lean on it, the slower it lets go." },
+            { "SWAY", "Tremolo of the early sixties amps. AMP is the round volume pulse, and hard picking pushes through it; HARMONIC moves the lows and highs against each other for a softer, hollow swirl." },
+            { "CHORUS", "Stereo chorus of the seventies: your sound on the left, a slowly moving copy on the right. RATE is the speed, DEPTH how far the pitch moves, MIX how wide it opens. VIBRATO bends the whole sound instead." },
+            { "SPRING", "Spring reverb in the style of the sixties outboard units, with two long springs. DWELL is how hard the springs are hit: low is soft and clear, high is dense and drips on every pick." },
+            { "ECHO", "Tape echo. Repeats get darker and softer as they go. Turning TIME changes the speed of the tape, so the repeats bend with it. Past 9 on REPEATS the echo feeds itself. 3 HEADS plays a rhythm of three repeats, the last one at TIME. PING bounces between left and right, and with 3 heads spreads them out." },
             { "ROOM", "Studio reverb, PLATE or HALL. SHIM (shimmer) lays a soft hall over the room, with a warm octave up that slowly blooms out of its tail. S.TONE makes the shimmer darker or brighter. DECAY sets how long it rings." } } },
         { "Sounds, board and banks", 0, {
             { "Sounds", "The list holds the built-in sounds and your own. Save stores everything except INPUT and OUTPUT under a name, the order of the pedals and effects included. Delete is under More." },

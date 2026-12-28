@@ -22,6 +22,7 @@ inline float expo (float a, float b, float t) noexcept   { return a * std::pow (
 inline float fromDb (float d) noexcept                   { return std::pow (10.0f, d / 20.0f); }
 inline float clampf (float v, float lo, float hi) noexcept { return v < lo ? lo : (v > hi ? hi : v); }
 inline float qdb (float q) noexcept                      { return 20.0f * std::log10 (q); }
+inline float chorusHz (float v) noexcept                 { const float hot = v > 0.6f ? (v - 0.6f) / 0.4f : 0.0f; return expo (0.1f, 4.0f, v) * (1.0f + hot * hot); }
 inline float rect (float x) noexcept                     { return std::min (std::fabs (x), 1.0f); }   // rectifier for the envelope followers
 
 //==============================================================================
@@ -77,6 +78,7 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (springMix,   "spring.mix",    "MIX",      0.3f,       Fmt10)      \
     X (springTone,  "spring.tone",   "TONE",     0.55f,      Fmt10)      \
     X (springDecay, "spring.decay",  "DECAY",    0.5f,       Fmt10)      \
+    X (springDwell, "spring.dwell",  "DWELL",    0.35f,      Fmt10)      \
     X (echoTime,    "echo.time",     "TIME",     0.58f,      FmtEchoMs)  \
     X (echoFb,      "echo.fb",       "REPEATS",  0.3f,       Fmt10)      \
     X (echoTone,    "echo.tone",     "TONE",     0.6f,       Fmt10)      \
@@ -106,7 +108,7 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (blendVelvet, "blend.velvet",  "VELVET",   0.5f,       Fmt10)      \
     X (chorusRate,  "chorus.rate",   "RATE",     0.35f,      FmtChorusHz) \
     X (chorusDepth, "chorus.depth",  "DEPTH",    0.5f,       Fmt10)      \
-    X (chorusMix,   "chorus.mix",    "MIX",      0.5f,       Fmt10)      \
+    X (chorusMix,   "chorus.mix",    "MIX",      0.65f,       Fmt10)      \
     X (blendStack,  "blend.stack",   "D.STACK",    0.25f,       Fmt10)      \
     X (hstackGain,  "hstack.gain",   "GAIN",     0.6f,       Fmt10)      \
     X (hstackBass,  "hstack.bass",   "BASS",     0.5f,       Fmt10)      \
@@ -157,6 +159,7 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (springOn,    "spring.on",    "SPRING",   true,  "OFF",    "ON")       \
     X (echoOn,      "echo.on",      "ECHO",     false, "OFF",    "ON")       \
     X (echoPing,    "echo.ping",    "STEREO",   false, "MONO",   "PING")     \
+    X (echoHeads,   "echo.heads",   "HEADS",    false, "1 HEAD", "3 HEADS")  \
     X (roomOn,      "room.on",      "ROOM",     false, "OFF",    "ON")       \
     X (roomHall,    "room.hall",    "TYPE",     false, "PLATE",  "HALL")     \
     X (roomShimmer, "room.shimmer", "SHIMMER",  false, "PURE",   "SHIM")     \
@@ -167,6 +170,7 @@ enum Fmt { Fmt10, FmtInDb, FmtOutDb, FmtLevelDb, FmtCompDb, FmtLiftDb, FmtSlapMs
     X (velvetLong,  "velvet.long",  "SUSTAIN",  false, "NORMAL", "LONG")     \
     X (velvetWarm,  "velvet.warm",  "VOICE",    false, "OPEN",   "WARM")     \
     X (chorusOn,    "chorus.on",    "CHORUS",   false, "OFF",    "ON")       \
+    X (chorusVib,   "chorus.vib",   "MODE",     false, "CHORUS", "VIBRATO")  \
     X (hstackTight, "hstack.tight", "LOW END",  true,  "OPEN",   "TIGHT")    \
     X (hstackBright,"hstack.bright","BRIGHT",   false, "NORMAL", "BRIGHT")      \
     X (octaOn,      "octa.on",      "OCTA",     false, "OFF",    "ON")       \
@@ -337,112 +341,12 @@ inline float softLimit (float x) noexcept
     return a < 0.7f ? x : (x < 0 ? -1.0f : 1.0f) * (0.7f + 0.3f * std::tanh ((a - 0.7f) / 0.3f));
 }
 
-//==============================================================================
-// State-variable filter (topology-preserving form). Cheap to retune every sample, which a moving wah needs.
-struct Svf
+} // namespace kahol
+
+#include "PostEffects.h"
+
+namespace kahol
 {
-    float ic1 = 0, ic2 = 0, lp = 0, bp = 0, k = 1;
-    void reset() noexcept { ic1 = ic2 = lp = bp = 0; }
-    inline void tick (float x, float fc, float q, double sr) noexcept
-    {
-        const float g = (float) std::tan (kPi * std::min ((double) fc, 0.45 * sr) / sr);
-        k = 1.0f / q;
-        const float a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
-        const float v3 = x - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
-        ic1 = 2.0f * v1 - ic1; ic2 = 2.0f * v2 - ic2;
-        bp = v1; lp = v2;
-    }
-};
-
-// First-order all-pass: the building block of phasers and the four-stage vibe.
-struct AllPass1
-{
-    float x1 = 0, y1 = 0;
-    void reset() noexcept { x1 = y1 = 0; }
-    static float coef (float fc, double sr) noexcept
-    {
-        const float t = (float) std::tan (kPi * std::min ((double) fc, 0.45 * sr) / sr);
-        return (t - 1.0f) / (t + 1.0f);
-    }
-    inline float tick (float x, float a) noexcept
-    {
-        const float y = a * x + x1 - a * y1;
-        x1 = x; y1 = std::fabs (y) < 1.0e-20f ? 0.0f : y;
-        return y1;
-    }
-};
-
-//==============================================================================
-// Spring tank: two dispersive delay loops made of stretched all-pass chains.
-struct SpringLoop
-{
-    static constexpr int M = 56;
-    std::vector<float> xs, ys, ring;
-    int K = 6, Dn = 100, w = 0, ki = 0;
-    float lp = 0, g = -0.5f, seconds = 0.04f;
-
-    void prepare (double sr, float delaySeconds)
-    {
-        seconds = delaySeconds;
-        K = std::max (1, (int) std::lround (sr / 8600.0));
-        const float a = 0.62f;
-        const int gd = (int) std::lround ((double) (M * K) * (1.0 - a) / (1.0 + a));
-        Dn = std::max (8, (int) std::lround (delaySeconds * sr) - gd);
-        xs.assign ((size_t) (M * K), 0.0f); ys.assign ((size_t) (M * K), 0.0f); ring.assign ((size_t) Dn, 0.0f);
-        w = ki = 0; lp = 0;
-    }
-    void setDecay (float decaySeconds) noexcept { g = -std::pow (10.0f, -3.0f * seconds / decaySeconds); }
-    void clear() noexcept { std::fill (xs.begin(), xs.end(), 0.0f); std::fill (ys.begin(), ys.end(), 0.0f); std::fill (ring.begin(), ring.end(), 0.0f); lp = 0; }
-
-    inline float tick (float in) noexcept
-    {
-        const float a = 0.62f;
-        lp += 0.55f * (ring[(size_t) w] - lp);
-        float v = in + g * lp;
-        float* px = xs.data() + ki; float* py = ys.data() + ki;
-        for (int m = 0; m < M; ++m, px += K, py += K)
-        {
-            const float y = a * v + *px - a * *py;
-            *px = v; *py = y; v = y;
-        }
-        if (std::fabs (v) < 1e-20f) v = 0.0f;
-        ring[(size_t) w] = v;
-        if (++w >= Dn) w = 0;
-        if (++ki >= K) ki = 0;
-        return v;
-    }
-};
-
-struct SpringTank
-{
-    SpringLoop a, b;
-    Biquad lp1, lp2, hp;
-
-    void prepare (double sr)
-    {
-        a.prepare (sr, 0.0403f); b.prepare (sr, 0.0531f);
-        lp1.set (Biquad::LP, sr, 3900.0, qdb (0.707f)); lp2 = lp1; hp.set (Biquad::HP, sr, 140.0, qdb (0.707f));
-        lp1.reset(); lp2.reset(); hp.reset();
-    }
-    void setDecay (float seconds) noexcept { a.setDecay (seconds); b.setDecay (seconds); }
-    void clear() noexcept { a.clear(); b.clear(); lp1.reset(); lp2.reset(); hp.reset(); }
-    inline float tick (float in) noexcept
-    {
-        const float v = a.tick (in) + 0.85f * b.tick (in);
-        return (float) hp.tick (lp2.tick (lp1.tick (v)));
-    }
-
-    // Gain that gives the tank's impulse response unit energy, as in the browser version.
-    static float unitEnergyGain (double sr, float decaySeconds)
-    {
-        SpringTank t; t.prepare (sr); t.setDecay (decaySeconds);
-        const int len = (int) (sr * std::min (4.4, (double) decaySeconds * 1.25 + 0.4));
-        double e = 0;
-        for (int n = 0; n < len; ++n) { const double y = t.tick (n == 0 ? 1.0f : 0.0f); e += y * y; }
-        return e > 0 ? (float) (1.0 / std::sqrt (e)) : 0.0f;
-    }
-};
-
 // Small deterministic generator shared with the browser version (mulberry32).
 struct Rng
 {
@@ -872,9 +776,7 @@ public:
     {
         srB = baseSampleRate; srF = baseSampleRate * oversampleFactor; osFactor = std::max (1, oversampleFactor);
         tuneShift.prepare (srF);
-        echoL.prepare ((int) (srB * 2.6) + 16); echoR.prepare ((int) (srB * 2.6) + 16);
-        chorusDelay.prepare ((int) (srB * 0.03) + 16);
-        tank.prepare (srB);
+        leveler.prepare (srB); sway.prepare (srB); tank.prepare (srB); ensemble.prepare (srB); echo.prepare (srB);
         octa.prepare (srF); wah.prepare (srF); fuzz.prepare (srF); sweep.prepare (srF); amber.prepare (srF); midDrive.prepare (srF);
         openDrive.prepare (srF); phaser.prepare (srF); vibe.prepare (srF); slap.prepare (srF);
         springGain = springGainTable (srB);
@@ -883,7 +785,7 @@ public:
        #endif
         alphaF = 1.0f - std::exp (-(float) kSub / (0.02f * (float) srF));
         alphaB = 1.0f - std::exp (-(float) kSub / (0.02f * (float) srB));
-        echoSlew = 1.0f - std::exp (-1.0f / (0.02f * (float) srB));
+        masterK = 1.0f - std::exp (-1.0f / (0.02f * (float) srB));
         fadeStepF = 1.0f / (0.006f * (float) srF); fadeStepB = 1.0f / (0.006f * (float) srB);
         biasAtt = 1.0f - std::exp (-1.0f / (0.0015f * (float) srF));
         pickAtt = 1.0f - std::exp (-1.0f / (0.001f * (float) srF)); pickRel = 1.0f - std::exp (-1.0f / (0.25f * (float) srF));
@@ -899,12 +801,11 @@ public:
     {
         snapF = snapB = true; subF = subB = 0;
         freshF = freshB = true; pedalSwap = effectSwap = false; pedalFade = effectFade = 1.0f;
-        tuneShift.clear(); echoL.clear(); echoR.clear(); tank.clear(); chorusDelay.clear(); chorusPhase = 0;
+        tuneShift.clear(); leveler.clear(); sway.clear(); tank.clear(); ensemble.clear(); echo.clear();
         for (auto* q : allFrontFilters()) q->reset();
         for (auto* q : allBackFilters()) q->reset();
         for (auto& s : amp) s.bias = 0;
         pickEnv = 0;
-        tremPhase = 0; echoCur = -1.0f;
         cryPhase = phasePhase = vibePhase = 0; cryPosCur = 0.5f; cryTick = 0;
         octa.clear(); wah.clear(); fuzz.clear(); sweep.clear(); amber.clear(); midDrive.clear(); openDrive.clear(); phaser.clear(); vibe.clear(); slap.clear();
         inPeak = outPeak = 0;
@@ -1111,10 +1012,9 @@ public:
             // SQUEEZE: one detector for both sides, so the image stays put
             if (mComp > 0.0f)
             {
-                const float e = std::min ((float) compDet.tick (rect (0.5f * (l + r))) * 4.0f, 1.0f);
-                const float g = e <= fCompT ? 1.0f : std::pow (e / fCompT, fCompR);
-                l += mComp * (l * g * fCompOut - l);
-                r += mComp * (r * g * fCompOut - r);
+                const float mid = 0.5f * (l + r), g = leveler.tick (mid) * fCompOut, c = leveler.colour (mid * g);
+                l += mComp * (l * g + c - l);
+                r += mComp * (r * g + c - r);
             }
             break;
 
@@ -1122,40 +1022,36 @@ public:
             // SWAY
             if (mTrem > 0.0f)
             {
-                const float lfo = (float) std::sin (tremPhase);
-                const float gl = fTremBase + fTremDl * lfo, gh = fTremBase + fTremDh * lfo;
-                const float yl = (float) tremLo.tick (l) * gl + -(float) tremHi.tick (l) * gh;
-                const float yr = (float) tremLoR.tick (r) * gl + -(float) tremHiR.tick (r) * gh;
+                float yl = l, yr = r;
+                sway.tick (yl, yr);
                 l += mTrem * (yl - l);
                 r += mTrem * (yr - r);
             }
-            tremPhase += 2.0 * kPi * (double) fTremHz / srB; if (tremPhase > 2.0 * kPi) tremPhase -= 2.0 * kPi;
+            sway.advance();
             break;
 
             case FxSpring:
             // SPRING
             if (mSpring > 0.0f)
             {
-                const float y = (float) qSpringTone.tick (tank.tick ((float) springSend.tick (0.5f * (l + r)))) * fSpringWet;
-                l += mSpring * y;
-                r += mSpring * y;
+                float a, b;
+                tank.tick (0.5f * (l + r), a, b);
+                l += mSpring * fSpringWet * (float) springToneL.tick (a);
+                r += mSpring * fSpringWet * (float) springToneR.tick (b);
             }
             break;
 
             case FxChorus:
-            // CHORUS: one delay, two taps swept by the same slow wave a quarter cycle apart, one tap to each side
+            // CHORUS: the moving sound to the right, the straight one stays on the left, and a little of each crosses over
+            if (mChorus > 0.0f)
             {
-                const float x = 0.5f * (l + r);
-                if (mChorus > 0.0f)
-                {
-                    const float s1 = (float) std::sin (chorusPhase), s2 = (float) std::cos (chorusPhase);
-                    const float a = chorusDelay.read ((fChorusBase + fChorusDepth * s1) * (float) srB);
-                    const float b = chorusDelay.read ((fChorusBase + fChorusDepth * s2) * (float) srB);
-                    l += mChorus * fChorusWet * (a - fChorusDry * l);
-                    r += mChorus * fChorusWet * (b - fChorusDry * r);
-                }
-                chorusDelay.write (x);
-                chorusPhase += 2.0 * kPi * (double) fChorusHz / srB; if (chorusPhase > 2.0 * kPi) chorusPhase -= 2.0 * kPi;
+                float dry, wet;
+                const float mid = 0.5f * (l + r);
+                ensemble.tick (mid, dry, wet);
+                const float yl = fChorusOut * (l + dry - mid + fChorusCross * wet);
+                const float yr = fChorusOut * (fChorusDry * (r + dry - mid) + fChorusWet * wet + fChorusCross * dry);
+                l += mChorus * (lerp (yl, lerp (l, wet, fVibWet), bVib) - l);
+                r += mChorus * (lerp (yr, lerp (r, wet, fVibWet), bVib) - r);
             }
             break;
 
@@ -1163,14 +1059,8 @@ public:
             // ECHO
             if (mEcho > 0.0f)
             {
-                const float x = 0.5f * (l + r);
-                if (echoCur < 0.0f) echoCur = fEchoTime;
-                echoCur += echoSlew * (fEchoTime - echoCur);
-                const float d = std::max (echoCur * (float) srB, 1.0f);
-                const float a = (float) echoLPL.tick (echoL.read (d)), b = (float) echoLPR.tick (echoR.read (d));
-                const float af = KAHOL_CYCLE (1, a), bf = KAHOL_CYCLE (2, b);
-                echoL.write (x + fEchoLL * af + fEchoRL * b);
-                echoR.write (fEchoInR * x + fEchoRR * bf + fEchoLR * af);
+                float a, b;
+                echo.tick (0.5f * (l + r), a, b);
                 l += mEcho * fEchoWet * a; r += mEcho * fEchoWet * b;
             }
             break;
@@ -1198,7 +1088,8 @@ public:
             if (effectFade < 1.0f || effectSwap)
             {
                 effectFade = clampf (effectFade + (effectSwap ? -fadeStepB : fadeStepB), 0.0f, 1.0f);
-                L[i] *= effectFade; R[i] *= effectFade;
+                const float g = effectFade * effectFade * (3.0f - 2.0f * effectFade);   // no corner at either end
+                L[i] *= g; R[i] *= g;
             }
             L[i] = softLimit (L[i] * masterCur); R[i] = softLimit (R[i] * masterCur);
             outPeak = std::max (outPeak, std::max (std::fabs (L[i]), std::fabs (R[i])));
@@ -1249,6 +1140,9 @@ private:
     inline float cycleDelay (int k, float v) noexcept { const float o = cyc[k][cycW[k]]; cyc[k][cycW[k]] = v; if (++cycW[k] >= cycLen[k]) cycW[k] = 0; return o; }
    #endif
 
+    // SQUEEZE: level given back over its knob in steps of 2, matched on a real guitar through GLASS (dev/render/effects.cpp play)
+    static constexpr float kSqueezeDb[6] = { 0.5f, 2.4f, 4.3f, 5.5f, 9.0f, 12.8f };
+    static constexpr float kSpringLevel = 0.40f;
     // The spring's normalisation depends only on the sample rate, so it is worked out once per rate.
     static std::vector<float> springGainTable (double sr)
     {
@@ -1338,7 +1232,7 @@ private:
     }
     std::vector<Biquad*> allBackFilters()
     {
-        return { &compDet, &tremLo, &tremHi, &tremLoR, &tremHiR, &springSend, &qSpringTone, &echoLPL, &echoLPR };
+        return { &springToneL, &springToneR };
     }
 
     // Parameter smoothing: knob positions glide over about 20 ms and coefficients follow every kSub samples.
@@ -1614,53 +1508,45 @@ private:
         const float* p = cfB; const float* b = cbB;
         const double sr = srB;
 
+        // What a block remembers is cleared when it is switched on, so it does not start with the tail of last time.
+        auto wakes = [&] (float& mix, int on) { const bool wasOff = mix <= 0.0f; mix = b[on]; return wasOff && mix > 0.0f && ! first && ! again; };
+
         // SQUEEZE
-        mComp = b[compOn];
-        {
-            const float a = p[compAmt];
-            fCompT = expo (0.22f, 0.02f, a) * 4.0f; fCompR = 1.0f / lerp (2.0f, 6.0f, a) - 1.0f;
-            fCompOut = fromDb (lerp (0.0f, 6.0f, a) + lerp (-6.0f, 12.0f, p[compLevel]));
-            if (first) compDet.set (Biquad::LP, sr, 28.0, -6.0);
-        }
+        if (wakes (mComp, compOn)) leveler.clear();
+        leveler.set (p[compAmt]);
+        fCompOut = fromDb (gainTable (kSqueezeDb, p[compAmt]) + lerp (-6.0f, 12.0f, p[compLevel]));
 
         // SWAY
         mTrem = b[tremOn];
-        {
-            const float h = b[tremHarm], d = p[tremDepth] * lerp (0.9f, 1.0f, h);
-            fTremHz = expo (0.6f, 9.0f, p[tremSpeed]); fTremBase = 1.0f - d / 2.0f; fTremDl = d / 2.0f; fTremDh = lerp (d / 2.0f, -d / 2.0f, h);
-            if (first) { tremLo.set (Biquad::LP, sr, 850.0, -6.02); tremHi.set (Biquad::HP, sr, 850.0, -6.02); tremLoR.set (Biquad::LP, sr, 850.0, -6.02); tremHiR.set (Biquad::HP, sr, 850.0, -6.02); }
-        }
+        sway.set (expo (0.6f, 9.0f, p[tremSpeed]), p[tremDepth], b[tremHarm]);
 
         // SPRING
         {
-            const bool wasOff = mSpring <= 0.0f;
-            mSpring = b[springOn];
-            if (wasOff && mSpring > 0.0f && ! first && ! again) { tank.clear(); springSend.reset(); qSpringTone.reset(); }
-            const float k = p[springDecay], dec = lerp (1.0f, 3.4f, k);
-            tank.setDecay (dec);
+            if (wakes (mSpring, springOn)) { tank.clear(); springToneL.reset(); springToneR.reset(); }
+            const float k = p[springDecay];
+            tank.setDecay (lerp (1.0f, 3.4f, k)); tank.setDwell (p[springDwell]);
             const float pos = k * (kSpringPts - 1); const int i0 = std::min ((int) pos, kSpringPts - 2);
             const float norm = std::exp (lerp (springGain[(size_t) i0], springGain[(size_t) i0 + 1], pos - (float) i0));
-            fSpringWet = std::pow (p[springMix], 1.4f) * 0.53f * norm;
-            qSpringTone.set (Biquad::LP, sr, expo (1600.0f, 6000.0f, p[springTone]), -3.0);
-            if (first) springSend.set (Biquad::HP, sr, 180.0, -3.0);
+            fSpringWet = std::pow (p[springMix], 1.4f) * kSpringLevel * norm;
+            const double tone = expo (1600.0f, 6000.0f, p[springTone]);
+            springToneL.set (Biquad::LP, sr, tone, -3.0); springToneR.set (Biquad::LP, sr, tone, -3.0);
         }
 
-        // CHORUS: a 7 ms centre delay swept by up to 5 ms. At full MIX the wet taps replace half of the dry signal.
-        mChorus = b[chorusOn];
-        fChorusHz = expo (0.1f, 4.0f, p[chorusRate]);
-        fChorusBase = 0.007f; fChorusDepth = lerp (0.0005f, 0.005f, p[chorusDepth]);
-        fChorusWet = p[chorusMix]; fChorusDry = 0.5f;
+        // CHORUS. The upper end of RATE is stretched to vibrato speed; up to 6 the knob is the plain exponential it always was.
+        if (wakes (mChorus, chorusOn)) ensemble.clear();
+        bVib = b[chorusVib];
+        ensemble.set (chorusHz (p[chorusRate]), p[chorusDepth], bVib);
+        fChorusWet = std::sin (1.5708f * p[chorusMix]); fChorusDry = std::cos (1.5708f * p[chorusMix]); fChorusCross = 0.2f * p[chorusMix]; fChorusOut = 1.0f / (1.0f + 0.12f * p[chorusMix]);
+        fVibWet = std::min (1.0f, 1.6f * p[chorusMix]);
 
         // ECHO
         {
-            const bool wasOff = mEcho <= 0.0f;
-            mEcho = b[echoOn];
-            if (wasOff && mEcho > 0.0f && ! first && ! again) { echoL.clear(); echoR.clear(); echoLPL.reset(); echoLPR.reset(); echoCur = -1.0f; }
-            const float f = p[echoFb] * 0.88f, pg = b[echoPing], tf = expo (1200.0f, 12000.0f, p[echoTone]);
-            fEchoTime = expo (0.06f, 1.2f, p[echoTime]);
-            fEchoInR = 1.0f - pg; fEchoLL = f * (1.0f - pg); fEchoRR = f * (1.0f - pg); fEchoLR = f * pg; fEchoRL = f * pg;
-            fEchoWet = p[echoMix] * lerp (0.9f, 1.25f, pg);
-            echoLPL.set (Biquad::LP, sr, tf, -3.0); echoLPR.set (Biquad::LP, sr, tf, -3.0);
+            echo.setTime (expo (0.06f, 1.2f, tgt.f[echoTime]));
+            if (wakes (mEcho, echoOn) || (first && ! again)) echo.clear();
+            const float k = p[echoFb], hot = std::max (0.0f, (k - 0.6f) / 0.4f);
+            echo.set (0.88f * k + 0.27f * hot * hot, b[echoHeads], b[echoPing]);
+            echo.setTone (expo (1200.0f, 12000.0f, p[echoTone]));
+            fEchoWet = p[echoMix] * lerp (0.9f, 1.25f, b[echoPing] * (1.0f - b[echoHeads]));
         }
 
         // ROOM (applied by the wrapper)
@@ -1672,14 +1558,14 @@ private:
         if (first) masterCur = fMaster;
     }
 
-    float masterSlew() const noexcept { return echoSlew; }
+    float masterSlew() const noexcept { return masterK; }
 
     //==========================================================================
     double srB = 48000, srF = 48000;
     Params tgt;
     float cfF[NF] {}, cbF[NB] {}, cfB[NF] {}, cbB[NB] {};
     float ampSel[kNumVox] { 1, 0, 0, 0 }, trioMix = 0, blendMix = 0, bCab = 1;
-    float alphaF = 1, alphaB = 1, echoSlew = 1, biasAtt = 1, pickAtt = 1, pickRel = 1, pickEnv = 0;
+    float alphaF = 1, alphaB = 1, masterK = 1, biasAtt = 1, pickAtt = 1, pickRel = 1, pickEnv = 0;
     bool snapF = true, snapB = true;
     int subF = 0, subB = 0, osFactor = 1;
     float inPeak = 0, outPeak = 0;
@@ -1698,7 +1584,7 @@ private:
     float fInG = 1, fGateOn = 0, fGateLo = 0, fGateHi = 1;
     float mLift = 0, bLiftGrit = 0, fLiftG = 1, fLiftOut = 1;
     OctaveBank octa; WahCircuit wah; FuzzPair fuzz; SweepFilter sweep; AmberDrive amber; MidDrive midDrive; OpenDrive openDrive;
-    PhaserStages phaser; VibeStages vibe; TapeEcho slap;
+    PhaserStages phaser; VibeStages vibe; SlapEcho slap;
     float mOcta = 0, fOctaSub = 0, fOctaUp = 0, fOctaDry = 1;
     float mCry = 0, bCryAuto = 0, fCryPos = .5f, fCryPeak = .5f, fCryOut = 1, fCryHz = 1, cryGlide = 1, cryPosCur = .5f;
     float mFuzz = 0, fFuzzOut = 1; bool fuzzIsSi = false;
@@ -1711,18 +1597,12 @@ private:
     float fAmpLevel = 1;
 
     // back
-    Biquad compDet, tremLo, tremHi, tremLoR, tremHiR, springSend, qSpringTone, echoLPL, echoLPR;
-    Delay echoL, echoR, chorusDelay;
-    SpringTank tank;
-    double chorusPhase = 0;
-    float mChorus = 0, fChorusHz = 0.5f, fChorusBase = 0.007f, fChorusDepth = 0.002f, fChorusWet = 0, fChorusDry = 0.5f;
+    Leveler leveler; Sway sway; SpringTank tank; Ensemble ensemble; TapeEcho echo;
+    Biquad springToneL, springToneR;
     std::vector<float> springGain;
-    double tremPhase = 0;
-    float echoCur = -1;
-    float mComp = 0, fCompT = 1, fCompR = 0, fCompOut = 1;
-    float mTrem = 0, fTremHz = 2, fTremBase = 1, fTremDl = 0, fTremDh = 0;
-    float mSpring = 0, fSpringWet = 0;
-    float mEcho = 0, fEchoTime = .3f, fEchoInR = 1, fEchoLL = 0, fEchoRR = 0, fEchoLR = 0, fEchoRL = 0, fEchoWet = 0;
+    float mComp = 0, fCompOut = 1, mTrem = 0, mSpring = 0, fSpringWet = 0;
+    float mChorus = 0, bVib = 0, fChorusWet = 0, fChorusDry = 1, fChorusCross = 0, fChorusOut = 1, fVibWet = 0;
+    float mEcho = 0, fEchoWet = 0;
     float mRoom = 0, fRoomWet = 0, fRoomPre = .006f;
     float fMaster = 1, masterCur = 1;
 };
@@ -1743,7 +1623,7 @@ inline const std::vector<Preset>& presets()
         { "Trio Wide", Trio, { { compAmt, .3f }, { springMix, .18f }, { roomMix, .25f } }, { { compOn, true }, { roomOn, true } } },
         { "Sweep Funk", Glass, { { glassVol, .4f }, { sweepSens, .6f }, { sweepPeak, .55f }, { compAmt, .5f } }, { { sweepOn, true }, { compOn, true }, { springOn, false } } },
         { "Slap Shuffle", Edge, { { edgeGain, .64f }, { liftLevel, .35f }, { slapTime, .2f }, { slapFb, .12f }, { slapBlend, .4f }, { springMix, .25f }, { ampLevel, .466f } }, { { slapOn, true }, { liftOn, true } } },
-        { "Drift", Head, { { tremSpeed, .42f }, { tremDepth, .7f }, { echoTime, .62f }, { echoFb, .45f }, { echoMix, .3f }, { roomMix, .3f }, { roomDecay, .6f }, { ampLevel, .7f } },
+        { "Drift", Head, { { tremSpeed, .42f }, { tremDepth, .7f }, { echoTime, .62f }, { echoFb, .45f }, { echoMix, .3f }, { roomMix, .3f }, { roomDecay, .6f }, { ampLevel, .605f } },
                          { { tremOn, true }, { echoOn, true }, { echoPing, true }, { roomOn, true }, { roomHall, true }, { springOn, false } } },
         { "Stack Crunch", Stack, { { stackGain, .45f }, { stackMid, .6f }, { stackTreble, .58f }, { stackPres, .55f }, { roomMix, .14f }, { roomDecay, .15f } }, { { springOn, false }, { roomOn, true } } },
         { "Hot Rod Lead", Stack, { { stackGain, .55f }, { stackMid, .68f }, { stackTreble, .5f }, { stackPres, .45f }, { cabPos, .45f }, { echoTime, .5f }, { echoFb, .25f }, { echoMix, .16f }, { roomMix, .16f }, { roomDecay, .3f } },
@@ -1756,7 +1636,7 @@ inline const std::vector<Preset>& presets()
         { "Lift Push", Head, { { headGain, .8f }, { headMid, .55f }, { springMix, .2f }, { liftLevel, .7f }, { ampLevel, .237f } }, { { liftOn, true }, { liftGrit, true }, { headBoost, true } } },
         { "Amber Touch", Glass, { { amberGain, .75f }, { glassVol, .75f }, { springMix, .28f }, { ampLevel, .492f } }, { { amberOn, true } } },
         { "Open Drive", Head, { { duoGain, .2f }, { headGain, .732f }, { duoTone, .55f }, { duoLevel, .52f }, { springMix, .2f }, { ampLevel, .515f } }, { { duoOn, true }, { duoOpen, true } } },
-        { "Tremolo Clean", Glass, { { glassVol, .45f }, { glassBass, .4f }, { glassTreble, .5f }, { tremSpeed, .45f }, { tremDepth, .8f }, { ampLevel, .6f } }, { { tremOn, true }, { springOn, false } } },
+        { "Tremolo Clean", Glass, { { glassVol, .45f }, { glassBass, .4f }, { glassTreble, .5f }, { tremSpeed, .45f }, { tremDepth, .8f }, { ampLevel, .474f } }, { { tremOn, true }, { springOn, false } } },
         // Ori's own sounds, made the factory standard
         { "Big and Dirty Lead", Stack, { { stackGain, 0.550f }, { stackMid, 0.680f }, { stackTreble, 0.500f }, { stackPres, 0.450f }, { cabPos, 0.450f }, { echoTime, 0.623f }, { echoFb, 0.453f }, { echoMix, 0.160f }, { roomMix, 0.189f }, { roomDecay, 0.300f } },
             { { liftOn, true }, { liftGrit, true }, { amberOn, true }, { duoOn, true }, { stackLead, true }, { compOn, true }, { springOn, false }, { echoOn, true }, { echoPing, true }, { roomOn, true } } },
@@ -1878,7 +1758,7 @@ inline void formatValue (Fmt fmt, float v, char* out, size_t n)
         case FmtSlapMs:  std::snprintf (out, n, "%d ms", (int) std::lround (lerp (40.0f, 450.0f, v))); break;
         case FmtEchoMs:  std::snprintf (out, n, "%d ms", (int) std::lround (expo (60.0f, 1200.0f, v))); break;
         case FmtHz:      std::snprintf (out, n, "%.1f Hz", (double) expo (0.6f, 9.0f, v)); break;
-        case FmtChorusHz: std::snprintf (out, n, "%.2f Hz", (double) expo (0.1f, 4.0f, v)); break;
+        case FmtChorusHz: std::snprintf (out, n, "%.2f Hz", (double) chorusHz (v)); break;
         case FmtSlowHz:  std::snprintf (out, n, "%.2f Hz", (double) expo (0.08f, 6.0f, v)); break;
         case FmtRoomS:   std::snprintf (out, n, "%.1f s", (double) lerp (0.6f, 4.5f, v)); break;
         case FmtSemi:    { const int st = semitonesOf (v); if (st == 0) std::snprintf (out, n, "0"); else std::snprintf (out, n, "%+d", st); } break;

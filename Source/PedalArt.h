@@ -214,18 +214,18 @@ inline Art chorus (const Settings& v, float turn)
     for (int i = 0; i < 4; ++i)
     {
         const float r = 56.0f + (float) i * 28.0f;
-        ring (a.path, mid, mid, r);
-        for (int j = 0; j < copies; ++j) { const float b = turn * tau + (float) j * tau / (float) copies; ring (a.path, mid + d * std::cos (b), mid + d * std::sin (b), r); }
+        if (! v.s[0]) ring (a.path, mid, mid, r);
+        for (int j = 0; j < juce::jmax (copies, v.s[0] ? 1 : 0); ++j) { const float b = turn * tau + (float) j * tau / (float) juce::jmax (1, copies); ring (a.path, mid + d * std::cos (b), mid + d * std::sin (b), r); }
     }
     return a;
 }
 
 inline Art spring (const Settings& v, float)
 {
-    Art a; const float turns = 5.0f + v.k[1] * 14.0f, height = 22.0f + v.k[0] * 125.0f; a.stroke = 7.0f - v.k[1] * 3.0f;
+    Art a; const float turns = 5.0f + v.k[2] * 14.0f, height = 22.0f + v.k[0] * 125.0f; a.stroke = 5.5f - v.k[2] * 3.0f + v.k[1] * 5.0f;
     line (a.path, 420, false, [&] (int i)
     {
-        const float u = (float) i / 419.0f, t = u * turns * tau, fade = std::exp (-u * (1.0f - v.k[2]) * 5.0f);
+        const float u = (float) i / 419.0f, t = u * turns * tau, fade = std::exp (-u * (1.0f - v.k[3]) * 5.0f);
         return juce::Point<float> (70.0f + u * 270.0f + (270.0f / turns) * 0.8f * std::cos (t), mid + height * fade * std::sin (t));
     });
     return a;
@@ -233,16 +233,17 @@ inline Art spring (const Settings& v, float)
 
 inline Art echo (const Settings& v, float turn)
 {
-    Art a; a.stroke = 2.0f + v.k[3] * 16.0f;
+    Art a; a.stroke = (2.0f + v.k[3] * 16.0f) * (v.s[0] ? 0.55f : 1.0f);
     const float gap = 9.0f + v.k[0] * 42.0f, half = 0.35f + v.k[2] * 1.05f, whole = std::floor (turn);
     const int n = 1 + juce::roundToInt (v.k[1] * 11.0f);
     for (int i = 0; i < n; ++i)
     {
         const float r = 56.0f + ((float) i + turn - whole) * gap;
-        auto arc = [&] (float m) { line (a.path, 25, false, [&] (int j) { const float b = m + ((float) j / 12.0f - 1.0f) * half; return juce::Point<float> (mid + r * std::cos (b), mid + r * std::sin (b)); }); };
+        auto wave = [&] (float m, float q) { line (a.path, 25, false, [&] (int j) { const float b = m + ((float) j / 12.0f - 1.0f) * half; return juce::Point<float> (mid + q * std::cos (b), mid + q * std::sin (b)); }); };
+        auto arc = [&] (float m) { wave (m, r); if (v.s[0]) { wave (m, r - gap * 0.31f); wave (m, r - gap * 0.64f); } };
         const bool right = (i + (int) whole) % 2 != 0;
-        if (! v.s[0] || right) arc (0.0f);
-        if (! v.s[0] || ! right) arc (tau * 0.5f);
+        if (! v.s[1] || right) arc (0.0f);
+        if (! v.s[1] || ! right) arc (tau * 0.5f);
     }
     return a;
 }

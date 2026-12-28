@@ -110,7 +110,7 @@ private:
 // SLAP: a solid-state tape echo. What goes round is the tape: it is recorded with the highs lifted, bends softly, and is played back with
 // the highs taken down again, a small bump in the lows and a little less top each time. The transport drifts the way a worn one does. Up to
 // about 8 REPEATS die away; at the end of the knob the echo feeds itself, held by the tape. Moving TIME slides the head, so the pitch bends.
-struct TapeEcho
+struct SlapEcho
 {
     void prepare (double sampleRate)
     {
