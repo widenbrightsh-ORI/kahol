@@ -313,12 +313,15 @@ public:
 
     std::function<void()> onLoad, onStore;
 
-    void setSound (const juce::String& name, bool active, bool armed)
+    // true when the slot now needs another width
+    bool setSound (const juce::String& name, bool active, bool armed)
     {
-        if (name == sound && active == isActive && armed == isArmed) return;
+        if (name == sound && active == isActive && armed == isArmed) return false;
+        const bool resize = name != sound;
         sound = name; isActive = active; isArmed = armed;
         setTitle ("Sound " + label + (name.isNotEmpty() ? ": " + name : juce::String()));
         repaint();
+        return resize;
     }
 
     void flash()
@@ -819,6 +822,10 @@ public:
         };
         step (inLevel, inClip, in, 0.97f);
         step (outLevel, outClip, out, 0.92f);
+        // draws only when a bar has moved by half a pixel
+        const std::array<int, 4> next { juce::roundToInt (2.0f * width (inLevel)), juce::roundToInt (2.0f * width (outLevel)), inClip > 0.3f, outClip > 0.3f };
+        if (next == drawn) return;
+        drawn = next;
         repaint();
     }
 
@@ -835,7 +842,7 @@ public:
             const float r = pal.side ? 1.0f : 3.0f;
             g.setColour (pal.control);
             g.fillRoundedRectangle (bar, r);
-            const float w = bar.getWidth() * juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (level, -60.0f) + 54.0f) / 54.0f);
+            const float w = width (level);
             if (clip <= 0.3f && w <= 1.0f) return;
             g.setColour (clip > 0.3f ? pal.hot : pal.side ? light : pal.good);
             g.fillRoundedRectangle (clip > 0.3f ? bar : bar.withWidth (juce::jmax (4.0f, w)), r);
@@ -845,7 +852,10 @@ public:
     }
 
 private:
+    float width (float level) const { return ((float) getWidth() - 30.0f) * juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (level, -60.0f) + 54.0f) / 54.0f); }
+
     const Palette& pal;
     float inLevel = 0, outLevel = 0, inClip = 0, outClip = 0;
+    std::array<int, 4> drawn {};
 };
 } // namespace kahol_ui
