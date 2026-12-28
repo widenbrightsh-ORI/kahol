@@ -33,6 +33,8 @@ public:
           cab (state, pal), distance (pal),
           ampAttachment (*state.getParameter ("amp_sel"), [this] (float v) { showAmp (juce::roundToInt (v)); })
     {
+        setOpaque (true);
+
         // the two rows: drag, right click and the board of pedals
         pedals.onReorder = [this] (const juce::Array<int>& order) { reorder (true, order); };
         effects.onReorder = [this] (const juce::Array<int>& order) { reorder (false, order); };
@@ -341,10 +343,11 @@ public:
         // board
         const int active = processor.getActiveSlot();
         const bool armed = storeBtn.getToggleState();
-        for (int i = 0; i < slots.size(); ++i) slots[i]->setSound (processor.getSlotName (i), i == active, armed);
+        bool renamed = false;
+        for (int i = 0; i < slots.size(); ++i) renamed = slots[i]->setSound (processor.getSlotName (i), i == active, armed) || renamed;
         storeBtn.setButtonText (armed ? "Pick" : "Store");
         for (int i = 0; i < bankBtns.size(); ++i) bankBtns[i]->setToggleState (i == processor.getBank(), juce::dontSendNotification);
-        layoutSlots();
+        if (renamed) layoutSlots();
 
         // guitars
         for (int i = 0; i < guitarBtns.size(); ++i)
@@ -408,12 +411,24 @@ public:
         meter.push (in, out);
         const float loud = juce::jlimit (0.22f, 1.0f, (juce::Decibels::gainToDecibels (in, -60.0f) + 42.0f) / 38.0f);
         playing = juce::jmax (loud, playing * 0.965f);
-        faces[shown]->follow (playing);
         const auto now = juce::Time::getMillisecondCounterHiRes();
         const float dt = (float) juce::jlimit (0.0, 0.1, (now - lastTick) / 1000.0);
         lastTick = now;
-        pedals.follow (dt);
-        effects.follow (dt);
+        // Nobody plays: the drawings come to rest after a few seconds, so an open window costs next to nothing. Playing, or moving the
+        // mouse over the window, sets them going again. While they run they move 15 times a second, which is enough for patterns this slow.
+        const auto mouse = getMouseXYRelative();
+        const bool touched = mouse != lastMouse && getLocalBounds().contains (mouse);
+        lastMouse = mouse;
+        awake = in > 0.005f || touched ? 4.0f : juce::jmax (0.0f, awake - dt);
+        drawingTime += dt;
+        if (++drawingTick % 2 == 0)
+        {
+            faces[shown]->follow (playing);
+            const float step = drawingTime * juce::jmin (1.0f, awake);   // the last second slows down
+            pedals.follow (step);
+            effects.follow (step);
+            drawingTime = 0.0f;
+        }
     }
 
     // A click on the KAHOL logo switches the look between Dark Side and the normal theme.
@@ -1041,7 +1056,9 @@ private:
     juce::ParameterAttachment ampAttachment;
     static constexpr int matchListen = ticksPerSecond * 5, matchHold = ticksPerSecond * 3;
     int shown = 0, themeMode = -1, tunerTick = 0, matchTicks = -1, noticeTicks = 0;
-    float playing = 0.22f;
+    float playing = 0.22f, awake = 4.0f, drawingTime = 0.0f;   // awake: seconds until the drawings rest
+    int drawingTick = 0;
+    juce::Point<int> lastMouse;
     double lastTick = juce::Time::getMillisecondCounterHiRes();
     bool shownUser = false;
     Naming naming = Naming::none;
@@ -1105,5 +1122,8 @@ void KaholEditor::refresh()                      { if (content != nullptr) conte
 
 void KaholEditor::timerCallback()
 {
-    if (content != nullptr) content->sync();
+    if (content == nullptr) return;
+    const auto* peer = getPeer();
+    if (peer != nullptr && peer->isMinimised()) return;   // nobody is looking
+    content->sync();
 }
