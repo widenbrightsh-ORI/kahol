@@ -266,7 +266,7 @@ int main (int argc, char** argv)
             const auto now = p.getChain();
             check (now.pedals[PedalLift] == PedalDuo && now.pedals[PedalAmber] == PedalLift && now.pedals[PedalDuo] == PedalAmber,
                    "dragging DUO to the front puts it before LIFT and AMBER");
-            check (now.pedals[0] == PedalOcta && now.pedals[3] == PedalSweep, "pedals that are not on the board stay where they were");
+            check (now.pedals[0] == PedalOcta && now.pedals[PedalSweep] == PedalSweep, "pedals that are not on the board stay where they were");
             auto* room = card (e, "ROOM");
             mouse (*room, 0, 0, 0);
             for (int i = 1; i <= 10; ++i) mouse (*room, 1, -120, 0);
@@ -290,6 +290,9 @@ int main (int argc, char** argv)
         for (int i = 0; i < NumPedals; ++i) setParam (p, kBools[kPedalOn[i]].key, 1.0f);
         for (int i = 0; i < NumEffects; ++i) setParam (p, kBools[kEffectOn[i]].key, 1.0f);
         picture (p, "all-on");
+        // the furry side of FUZZ: silicon and starved
+        setParam (p, "fuzz.si", 1.0f); setParam (p, "fuzz.bias", 0.2f); setParam (p, "sweep.voice", 0.8f);
+        picture (p, "fuzz");
         for (int a = 1; a < 5; ++a) { p.setAmp (a); picture (p, "amp-" + juce::String (a)); }
         p.setLook (2);
         picture (p, "dark");

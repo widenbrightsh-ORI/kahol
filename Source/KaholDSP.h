@@ -1687,7 +1687,10 @@ inline const std::vector<Preset>& presets()
         { "Octave Lead", Velvet, { { velvetGain, .55f }, { velvetMid, .62f }, { amberGain, .2f }, { amberLevel, .65f }, { octaSub, .3f }, { octaDry, .85f },
                                    { echoTime, .6f }, { echoFb, .3f }, { echoMix, .2f }, { roomMix, .18f }, { roomDecay, .4f } },
                                  { { amberOn, true }, { octaOn, true }, { springOn, false }, { echoOn, true }, { roomOn, true } } },
-        { "Phase Riff", Iron, { { ironGain, .6f }, { phaseSpeed, .22f }, { phaseDepth, .65f }, { phaseRegen, .4f } }, { { phaseOn, true }, { springOn, false } } }
+        { "Phase Riff", Iron, { { ironGain, .6f }, { phaseSpeed, .22f }, { phaseDepth, .65f }, { phaseRegen, .4f } }, { { phaseOn, true }, { springOn, false } } },
+        // the fuzz into a clean amp: roll the guitar's volume back and it clears up
+        { "Fuzz Lead", Head, { { fuzzAmt, .8f }, { ampLevel, .535f }, { headGain, .4f }, { headMid, .58f }, { echoTime, .58f }, { echoFb, .3f }, { echoMix, .2f }, { roomMix, .18f }, { roomDecay, .4f } },
+                               { { fuzzOn, true }, { springOn, false }, { echoOn, true }, { roomOn, true } } }
     };
     return list;
 }

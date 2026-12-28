@@ -27,7 +27,7 @@ struct OctaveBank
         double sum = 0;
         for (int i = 0; i < taps; ++i)
         {
-            const double t = (i - 0.5 * (taps - 1)) / step, s = t == 0 ? 1.0 : std::sin (pi * 0.92 * t) / (pi * 0.92 * t);
+            const double t = (i - 0.5 * (taps - 1)) / step, s = std::abs (t) < 1.0e-9 ? 1.0 : std::sin (pi * 0.92 * t) / (pi * 0.92 * t);
             const double win = 0.42 + 0.5 * std::cos (pi * t / Side) + 0.08 * std::cos (2 * pi * t / Side);
             fir[(size_t) i] = (float) (s * win); sum += s * win;
         }
