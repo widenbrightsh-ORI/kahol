@@ -37,9 +37,9 @@ inline const std::vector<CardDef>& effectDefs()   // by kahol::Effect
     static const std::vector<CardDef> defs = {
         { FxSqueeze, "SQUEEZE", compOn,   0xff33527a, false, 0xffffffff, 0xff7fb0ee, { compAmt, compLevel }, {} },
         { FxSway,    "SWAY",    tremOn,   0xffb9d65a, true,  0xff1b2400, 0xffcfef6a, { tremSpeed, tremDepth }, { tremHarm } },
-        { FxSpring,  "SPRING",  springOn, 0xff0e7fa6, false, 0xffffffff, 0xff4cc9f2, { springMix, springTone, springDecay }, {} },
-        { FxChorus,  "CHORUS",  chorusOn, 0xffa9b4f2, true,  0xff10163a, 0xffb4c0ff, { chorusRate, chorusDepth, chorusMix }, {} },
-        { FxEcho,    "ECHO",    echoOn,   0xffe4573d, true,  0xff1c0500, 0xffff7a5c, { echoTime, echoFb, echoTone, echoMix }, { echoPing } },
+        { FxSpring,  "SPRING",  springOn, 0xff0e7fa6, false, 0xffffffff, 0xff4cc9f2, { springMix, springDwell, springTone, springDecay }, {} },
+        { FxChorus,  "CHORUS",  chorusOn, 0xffa9b4f2, true,  0xff10163a, 0xffb4c0ff, { chorusRate, chorusDepth, chorusMix }, { chorusVib } },
+        { FxEcho,    "ECHO",    echoOn,   0xffe4573d, true,  0xff1c0500, 0xffff7a5c, { echoTime, echoFb, echoTone, echoMix }, { echoHeads, echoPing } },
         { FxRoom,    "ROOM",    roomOn,   0xff5a4fa8, false, 0xffffffff, 0xffa79bff, { roomMix, roomDecay, roomShimTone }, { roomHall, roomShimmer } } };
     return defs;
 }
