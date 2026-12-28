@@ -121,6 +121,8 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
     std::atomic<float> inMeter { 0.0f }, outMeter { 0.0f };
+    static bool getMotion();                                // moving graphics: a setting of this computer, kept in a file, not part of a sound or a session
+    static void setMotion (bool on);
     std::atomic<int> uiTheme { 0 };   // editor appearance: 0 follows the system, 1 light, 2 dark, 3 Dark Side
 
 private:

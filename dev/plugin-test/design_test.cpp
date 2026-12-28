@@ -246,6 +246,62 @@ int main (int argc, char** argv)
         {
             for (auto* b : all<juce::Button> (e)) if (b->getName() == "Choose pedals") b->onClick();
         });
+        // the drawings move for a note, not for hum, and not at all with moving graphics off. A knob always redraws its card.
+        for (const bool motion : { true, false })
+        {
+            KaholProcessor::setMotion (motion);
+            KaholEditor e (p);
+            e.addToDesktop (0); e.setVisible (true);
+            auto run = [&] (float level, int times) { for (int i = 0; i < times; ++i) { p.inMeter = level; pump (30); } };
+            auto drawing = [&e] { return card (e, "VIBE")->drawing().path.toString(); };
+            run (0.0f, 120);
+            auto before = drawing();
+            run (0.006f, 60);
+            check (drawing() == before, "hum leaves the drawings at rest");
+            run (0.3f, 20);
+            check ((drawing() != before) == motion, motion ? "a note sets the drawings going" : "moving graphics off: a note moves nothing");
+            run (0.0f, 120);
+            before = drawing();
+            setParam (p, "vibe.int", 0.9f);
+            run (0.0f, 10);
+            check (drawing() != before, "a knob redraws its card");
+            setParam (p, "vibe.int", 0.6f);
+        }
+        check (! KaholProcessor::getMotion(), "the choice is kept");
+        KaholProcessor::setMotion (true);
+        // what stands still is kept as pictures: after any change, the window must look the same as when everything is drawn afresh
+        {
+            KaholEditor e (p);
+            e.setSize (1130, 848);
+            e.addToDesktop (0); e.setVisible (true);
+            auto press = [&e] (const juce::String& text) { for (auto* b : all<juce::TextButton> (e)) if (b->getButtonText() == text) { b->setToggleState (! b->getToggleState(), juce::dontSendNotification); b->onClick(); return; } };
+            auto fresh = [&] (const char* after)
+            {
+                p.inMeter = 0.0f; p.outMeter = 0.0f;
+                pump (4500);
+                const auto kept = e.createComponentSnapshot (e.getLocalBounds(), true, 2.0f);
+                e.sendLookAndFeelChange();
+                const auto drawn = e.createComponentSnapshot (e.getLocalBounds(), true, 2.0f);
+                int off = 0;
+                for (int y = 0; y < kept.getHeight(); ++y) for (int x = 0; x < kept.getWidth(); ++x) if (kept.getPixelAt (x, y) != drawn.getPixelAt (x, y)) ++off;
+                check (off == 0, (juce::String ("nothing out of date after ") + after + (off > 0 ? ": " + juce::String (off) + " pixels" : juce::String())).toRawUTF8());
+            };
+            fresh ("opening");
+            p.setAmp (2);                     fresh ("another amp");
+            p.applyPreset (4);                fresh ("another sound");
+            p.setBank (1);                    fresh ("the other bank");
+            p.setGuitar (1);                  fresh ("another guitar");
+            setParam (p, "cab.dist", 0.9f); setParam (p, "vibe.int", 0.9f); setParam (p, "duo.on", 1.0f);   fresh ("knobs and switches");
+            press ("Tuner");                  fresh ("the tuner");
+            press ("Tuner");                  fresh ("the tuner closing");
+            press ("Save");                   fresh ("naming a sound");
+            press (juce::String::fromUTF8 ("\xc3\x97"));   fresh ("the name field closing");
+            p.setLook (3);                    fresh ("Dark Side");
+            p.setLook (1);                    fresh ("the normal look");
+            e.setSize (1000, 750);            fresh ("another size");
+            p.setGuitar (0); p.setBank (0); p.applyPreset (0); p.setChain (c);
+            for (const char* on : { "amber.on", "vibe.on", "slap.on", "comp.on", "spring.on" }) setParam (p, on, 1.0f);
+        }
         // drag DUO to the front, and stop halfway for a picture
         picture (p, "drag", [&p] (KaholEditor& e)
         {
