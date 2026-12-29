@@ -547,11 +547,11 @@ struct Voicing
 struct PedalTune { float gritD = 2.2f, gritP = 2, gritA = 1.5f; };
 static const PedalTune kPedal;
 KAHOL_TUNABLE Voicing kVox[kNumVox] = {
-    { 72, 2100, 0,  4.0f, 1.5f, 1.5f, 480, .55f, -6.5f, 110, 500, 3200, 2.4f, 3, .5f, 2.49f, .3924f, 2.2f,     75, .9f, 95, 2.2f, 420, -2.5f, 2200, 1.5f, 4300 },
-    { 48, 2400, 0,  5.0f, 1.5f, 1.5f, 600, .6f,  -4,  95, 650, 3600, 2.2f, 4, .3f, 4.70f, .2774f, 1.581f,   68, .8f, 112, 0.5f, 350, -1.5f, 2600, 2, 5000 },
-    { 76, 2200, 3, 12.0f, 1.5f, 1.5f, 550, .6f,  -5, 120, 750, 3000, 2.2f, 3, .5f, 1.9f, .7311f, 1.265f,   85, 1.0f, 125, 2.5f, 450, -2, 2900, 4, 4700 },
+    { 72, 2100, 0,  4.0f, 2, 1.5f, 480, .55f, -6.5f, 110, 500, 3200, 2.4f, 3, .5f, 2.49f, .3924f, 2.2f,     75, .9f, 95, 2.2f, 420, -2.5f, 2200, 1.5f, 4300 },
+    { 48, 2400, 0,  5.0f, 2, 1.5f, 600, .6f,  -4,  95, 650, 3600, 2.2f, 4, .3f, 4.70f, .2774f, 1.581f,   68, .8f, 112, 0.5f, 350, -1.5f, 2600, 2, 5000 },
+    { 76, 2200, 3, 12.0f, 2, 1.5f, 550, .6f,  -5, 120, 750, 3000, 2.2f, 3, .5f, 1.9f, .7311f, 1.265f,   85, 1.0f, 125, 2.5f, 450, -2, 2900, 4, 4700 },
     { 70, 1800, 4,  3.0f, 2, 1.5f, 650, .6f,  -4, 110, 800, 3200, 2.3f, 3, .5f, 1.0f, 1.2f, 1.265f,   82, 1.15f, 118, 4.5f, 420, -3, 2700, 3.0f, 4700,
-      900, 110, 7500, 0.5f, 5.0f, 1.5f, 2.0f, 40, 6500, 9.0f, 3.0f, 3, 1.5f },
+      900, 110, 7500, 0.5f, 5.0f, 2, 2.0f, 40, 5500, 6.0f, 3.0f, 3, 1.5f },
     // RAZOR: tight and fast, with aggressive upper mids and only a light scoop. A mid push and a high coupling cut ahead of the gain stages
     // keep the lows from flubbing; harder power stage, little sag.
     { 95, 2400, 6,  3.5f, 2, 1.3f, 500, .7f, -2.5f, 100, 750, 3500, 2.0f, 4, .25f, 1.0f, 1.2f, 1.265f,   90, 1.2f, 105, 4.0f, 450, -3.5f, 2900, 3.5f, 5200,
@@ -581,10 +581,10 @@ KAHOL_TUNABLE Voicing kVox[kNumVox] = {
 //                 at the same level, 0 lets lighter playing also be quieter, as on a high-gain amp turned down on the guitar).
 struct Touch { float emphDb, emphF, even, bias, biasRel, head, p2, sagK, touchK, touchDb, touchComp; };
 KAHOL_TUNABLE Touch kTouch[kNumVox] = {
-    { 5.0f, 320, 0.13f, 0.45f, 0.060f, 1.30f, 2.0f, 0.65f, 0.25f, -4.0f, 1.0f },   // GLASS
-    { 5.0f, 300, 0.13f, 0.45f, 0.070f, 1.30f, 2.5f, 0.70f, 0.25f, -4.0f, 1.0f },   // HEAD
-    { 4.0f, 300, 0.12f, 0.40f, 0.070f, 1.20f, 2.0f, 0.70f, 0.35f, -6.0f, 0.8f },   // EDGE
-    { 3.0f, 280, 0.09f, 0.35f, 0.080f, 1.15f, 2.5f, 0.75f, 0.40f, -7.0f, 0.4f },   // STACK
+    { 5.0f, 320, 0.10f, 0.45f, 0.060f, 1.30f, 2.0f, 0.65f, 0.25f, -4.0f, 1.0f },   // GLASS
+    { 5.0f, 300, 0.10f, 0.45f, 0.070f, 1.30f, 2.5f, 0.70f, 0.25f, -4.0f, 1.0f },   // HEAD
+    { 4.0f, 300, 0.08f, 0.40f, 0.070f, 1.20f, 2.0f, 0.70f, 0.35f, -6.0f, 0.8f },   // EDGE
+    { 3.0f, 280, 0.05f, 0.35f, 0.080f, 1.15f, 2.5f, 0.75f, 0.40f, -7.0f, 0.4f },   // STACK
     { 2.0f, 260, 0.03f, 0.30f, 0.050f, 1.10f, 3.0f, 0.80f, 0.40f, -7.0f, 0.3f },   // RAZOR
     { 2.5f, 260, 0.04f, 0.30f, 0.090f, 1.15f, 2.5f, 0.80f, 0.40f, -7.0f, 0.3f },   // IRON
     { 3.0f, 280, 0.06f, 0.35f, 0.100f, 1.20f, 2.0f, 0.80f, 0.35f, -5.0f, 0.6f },   // VELVET
@@ -1024,7 +1024,7 @@ private:
         return table;
     }
     // STACK: gain law of the first stage, and the level taken back as the stages saturate (fitted so loudness stays put)
-    static constexpr float kStackGainK = 1.62f, kStackBright = 4.0f, kStackDeep = 5.5f, kStackTightHp = 130.0f;
+    static constexpr float kStackGainK = 1.38f, kStackBright = 4.0f, kStackDeep = 5.5f, kStackTightHp = 130.0f;
     static float gainTable (const float* db, float gain) noexcept
     {
         const float pos = clampf (gain, 0.0f, 1.0f) * 5.0f; const int i = std::min ((int) pos, 4); const float t = pos - (float) i;
@@ -1051,16 +1051,16 @@ private:
     // Level given back after the touch and headroom changes (kTouch), over GAIN 0 to 10 in steps of 2, so every amp and every saved
     // sound plays at the loudness it had before. Measured with the plucked riff at -8 dBFS peak (dev/render/dynamics.cpp has the riff).
     static constexpr float kTouchLevelDb[kNumVox][6] = {
-        {  0.03f,  0.05f, -0.02f, -0.20f, -0.23f,  0.72f },   // GLASS
-        {  0.03f,  0.04f, -0.06f, -0.31f, -0.68f, -0.72f },   // HEAD
-        {  0.53f,  0.67f,  0.57f,  0.25f, -0.10f, -0.08f },   // EDGE
-        {  1.29f,  0.64f,  0.13f, -0.29f, -0.55f, -0.67f },   // STACK
+        { -0.01f, -0.01f,  0.00f, -0.02f, -0.11f, -0.33f },   // GLASS
+        {  0.00f, -0.01f, -0.02f, -0.04f, -0.08f, -0.19f },   // HEAD
+        {  0.30f,  0.23f,  0.03f, -0.34f, -0.84f, -1.35f },   // EDGE
+        {  1.00f,  0.87f,  0.62f,  0.25f, -0.14f, -0.49f },   // STACK
         { -2.48f, -1.76f, -1.40f, -1.23f, -1.16f, -1.11f },   // RAZOR
         { -0.48f, -0.25f, -0.23f, -0.26f, -0.26f, -0.23f },   // IRON
         { -4.20f, -3.38f, -2.89f, -2.60f, -2.40f, -2.29f },   // VELVET
         { -1.81f, -1.46f, -1.30f, -1.23f, -1.20f, -1.15f }    // DARK STACK
     };
-    static constexpr float kTouchStackLeadDb[6] = { -2.38f, -1.75f, -1.19f, -0.72f, -0.47f, -0.38f };   // added while STACK is in LEAD
+    static constexpr float kTouchStackLeadDb[6] = { -0.57f, -0.91f, -1.06f, -0.96f, -0.74f, -0.49f };   // added while STACK is in LEAD
     // Volts of the OPEN circuit to engine level, over GAIN 0 to 10 in steps of 2 (dev/render/open_drive.cpp prints it).
     static constexpr float kOpenLevelDb[6] = { -24.66f, -24.33f, -24.40f, -25.06f, -26.57f, -28.87f };
     // Levels of the pedal circuits, volts to engine units. Over GAIN (0 to 10 in steps of 2) they keep each drive about as loud as it was before
@@ -1247,14 +1247,14 @@ private:
             if (a == Glass)
             {
                 const float v = p[glassVol]; gv = v;
-                pre = 0.09f * std::pow (10.0f, 1.42f * v + 0.35f * v * v * v); pow = 2.2f;
+                pre = 0.09f * std::pow (10.0f, 1.42f * v); pow = 2.2f;
                 brightDb = b[glassBright] * 4.0f * (1.0f - 0.6f * v);
                 bassDb = (p[glassBass] - 0.5f) * 24.0f; trebDb = (p[glassTreble] - 0.5f) * 22.0f;
             }
             else if (a == Head)
             {
                 const float v = p[headGain]; gv = v;
-                pre = 0.08f * std::pow (10.0f, 1.2f * v + 0.3f * v * v * v) * lerp (1.0f, 2.6f, b[headBoost]); pow = 0.5f * std::pow (10.0f, p[headMaster]);
+                pre = 0.08f * std::pow (10.0f, 1.2f * v) * lerp (1.0f, 2.6f, b[headBoost]); pow = 0.5f * std::pow (10.0f, p[headMaster]);
                 brightDb = b[headBright] * 5.0f * (1.0f - 0.5f * v);
                 bassDb = (p[headBass] - 0.5f) * 22.0f; midDb = (p[headMid] - 0.5f) * 18.0f; trebDb = (p[headTreble] - 0.5f) * 22.0f;
                 deepDb = b[headDeep] * 2.5f;
@@ -1319,7 +1319,7 @@ private:
             else
             {
                 const float v = p[edgeGain], th = b[edgeThick]; gv = v;
-                pre = 0.13f * std::pow (10.0f, 1.45f * v + 0.25f * v * v); pow = 0.4f * std::pow (10.0f, p[edgeMaster]);
+                pre = 0.13f * std::pow (10.0f, 1.5f * v); pow = 0.4f * std::pow (10.0f, p[edgeMaster]);
                 brightDb = b[edgeBright] * 5.0f * (1.0f - 0.6f * v);
                 bassDb = (p[edgeBass] - 0.5f) * 22.0f; midDb = (p[edgeMid] - 0.5f) * 18.0f; trebDb = (p[edgeTreble] - 0.5f) * 22.0f;
                 scoopDb = lerp (V.scoopDb, -1.0f, th); midF = lerp (V.midF, 620.0f, th); deepDb = th * 2.0f;
