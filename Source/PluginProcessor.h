@@ -29,7 +29,7 @@ public:
     bool acceptsMidi() const override                       { return false; }
     bool producesMidi() const override                      { return false; }
     bool isMidiEffect() const override                      { return false; }
-    double getTailLengthSeconds() const override            { return 4.0; }
+    double getTailLengthSeconds() const override            { return 10.0; }
 
     int getNumPrograms() override                           { return 1; }
     int getCurrentProgram() override                        { return 0; }
@@ -72,6 +72,7 @@ public:
     // Both return the sound's name, or an empty string when the sound playing is not a factory sound.
     juce::String overwriteFactorySound();
     juce::String restoreFactorySound();
+    int currentFactoryIndex() const;
 
     void reloadBoard();
     int getBank() const                                     { return bank.load(); }
@@ -99,6 +100,11 @@ public:
 
     void setAmp (int amp);
 
+    //============================================================================== order of the chain
+    // The order of the pedals and of the effects, and which pedals the board shows. All of it belongs to the sound.
+    kahol::Params getChain() const;                         // the sound playing now; pedals, effects and board are the fields to change
+    void setChain (const kahol::Params& p);                 // takes over those three. A pedal that is on is always shown. Message thread only.
+
     //============================================================================== tuner
     void setTuner (bool active, bool muteOutput);
     float readTunerPitch();                                 // Hz, or 0 when no clear note is heard. Message thread only.
@@ -115,11 +121,16 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
     std::atomic<float> inMeter { 0.0f }, outMeter { 0.0f };
+    static bool getMotion();                                // moving graphics: a setting of this computer, kept in a file, not part of a sound or a session
+    static void setMotion (bool on);
     std::atomic<int> uiTheme { 0 };   // editor appearance: 0 follows the system, 1 light, 2 dark, 3 Dark Side
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void timerCallback() override;
+    void processRoom (const kahol::Params& p, float* L, float* R, int n);
+    static juce::uint64 packRow (const unsigned char* row, int n);
+    static void unpackRow (juce::uint64 packed, unsigned char* row, int n);
     kahol::Params readParams() const;
 
     // ir is the cabinet IR the sound plays through ("builtin:<file>", a file path, or empty for the amp's own cabinet).
@@ -151,17 +162,14 @@ private:
     std::atomic<float>* fp[kahol::NF] {};
     std::atomic<float>* bp[kahol::NB] {};
     std::atomic<float>* ampParam = nullptr;
+    std::atomic<juce::uint64> pedalRow { packRow (kahol::Params().pedals, kahol::NumPedals) }, effectRow { packRow (kahol::Params().effects, kahol::NumEffects) };
+    std::atomic<unsigned> boardMask { kahol::kDefaultBoard };
 
     kahol::Rig rig;
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler;
     juce::dsp::Convolution roomConv, cabConv;
     kahol::Delay preL, preR;
-    // ROOM's SHIMMER: its own octave-up reverb, layered over the room
-    kahol::Shimmer shimmer;
-    float shimMix = 0.0f;
-    bool shimActive = false;
-    void resetShimmer() { shimmer.clear(); shimActive = false; }
-    juce::AudioBuffer<float> work, wetBuf, shimBuf;
+    juce::AudioBuffer<float> work, wetBuf;
 
     double sr = 48000.0;
     int maxBlock = 512;

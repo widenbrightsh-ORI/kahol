@@ -21,7 +21,7 @@ public:
     void renameGuitar();
     void refresh();
 
-    static constexpr int baseWidth = 1120, baseHeight = 824;
+    static constexpr int baseWidth = 1200, baseHeight = 900;
 
 private:
     void timerCallback() override;

@@ -39,11 +39,19 @@ juce_add_plugin(Kahol
     NEEDS_WEB_BROWSER FALSE
     NEEDS_CURL FALSE)
 
+# The cabinet impulse responses and the typefaces that travel inside the plugin.
 juce_add_binary_data(KaholIRs SOURCES
     Assets/ir/1x12-mid-forward.wav
     Assets/ir/1x12-open-bright.wav
     Assets/ir/2x12-closed-tight.wav
-    Assets/ir/4x12-closed-dark.wav)
+    Assets/ir/4x12-closed-dark.wav
+    Assets/fonts/Kahol-Display-Narrow-Black.ttf
+    Assets/fonts/Kahol-Display-Narrow.ttf
+    Assets/fonts/Kahol-Display-Wide-Black.ttf
+    Assets/fonts/Kahol-Display-Wide.ttf
+    Assets/fonts/Kahol-Text-Bold.ttf
+    Assets/fonts/Kahol-Text-Medium.ttf
+    Assets/fonts/Kahol-Text-SemiBold.ttf)
 
 target_sources(Kahol PRIVATE
     Source/PluginProcessor.cpp
@@ -71,3 +79,13 @@ target_link_libraries(Kahol
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
+
+# Development check, off by default: saving and loading the order of the chain, and pictures of the editor.
+option(KAHOL_BUILD_DESIGN_TEST "Build dev/plugin-test/design_test.cpp" OFF)
+if(KAHOL_BUILD_DESIGN_TEST)
+    juce_add_console_app(KaholDesignTest PRODUCT_NAME "KaholDesignTest")
+    target_sources(KaholDesignTest PRIVATE dev/plugin-test/design_test.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+    target_include_directories(KaholDesignTest PRIVATE Source)
+    target_compile_definitions(KaholDesignTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Name="KAHOL")
+    target_link_libraries(KaholDesignTest PRIVATE juce::juce_audio_utils juce::juce_dsp KaholIRs juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+endif()
